@@ -1,0 +1,81 @@
+server:
+  port: ${PORT:8080}
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/plain
+    min-response-size: 1024
+  forward-headers-strategy: framework
+  error: # never leak stack traces / SQL / internals in error bodies
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+spring:
+  application:
+    name: mealmate-backend
+  datasource:
+    # Supabase PostgreSQL. Either DATABASE_URL (the Supabase connection string,
+    # postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres)
+    # parsed by DataSourceConfig, or DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD below.
+    # In production one of the two MUST be set or the app refuses to start.
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:require}&prepareThreshold=0&connectTimeout=10&ApplicationName=MealMate
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 20000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none # Flyway owns the schema (V1__init.sql, V2__indexes.sql)
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Dhaka
+          batch_size: 50 # meal range/apply-all fills write many rows at once
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+  jackson:
+    time-zone: Asia/Dhaka
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false # mail is optional; SMTP must not fail Render health checks
+mealmate:
+  jwt-secret: ${JWT_SECRET:}
+  frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173,http://localhost:3000}
+  admin: # first-run bootstrap Super Admin (only when no users exist)
+    name: ${ADMIN_NAME:}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+  mail-from: ${MAIL_FROM:}
+  mail-logo-url: ${MAIL_LOGO_URL:} # hosted logo for branded email; empty = text branding
+  rate-limit:
+    login-per-minute: ${RATE_LOGIN_PER_MINUTE:10}
+    api-per-minute: ${RATE_API_PER_MINUTE:300}
+logging:
+  level:
+    com.mealmate: INFO

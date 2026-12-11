@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:mealmate-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+  mail:
+    host: ""
+mealmate:
+  jwt-secret: test-only-secret-at-least-32-characters-long!!
+  rate-limit:
+    login-per-minute: 5
+    api-per-minute: 100000

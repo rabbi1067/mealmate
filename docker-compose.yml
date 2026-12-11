@@ -1,0 +1,92 @@
+# ═══════════════════════════════════════════════════════════════════════
+# MealMate — local development stack
+#
+#   docker compose up --build
+#
+#   Frontend → http://localhost:5173
+#   Backend  → http://localhost:8080   (health: /actuator/health)
+#   Postgres → localhost:5432 (local stand-in for Supabase)
+#
+# Optional: copy .env.example to .env to override any value below.
+# NOTE: the frontend reads its API base from frontend/config.js.
+# For local use it must contain:
+#   window.MEALMATE_API_BASE = "http://localhost:8080";
+# (The browser calls the backend directly, so use localhost — not the
+# Docker service name "backend".)
+# ═══════════════════════════════════════════════════════════════════════
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: mealmate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-postgres}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-mealmate}
+      TZ: ${TZ:-Asia/Dhaka}
+    ports:
+      - "5432:5432"
+    volumes:
+      - mealmate-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-postgres}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mealmate-backend
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      TZ: ${TZ:-Asia/Dhaka}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-postgres}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-mealmate}
+      DB_SSLMODE: "disable" # local Docker Postgres has no TLS; Supabase uses require
+      # ⚠️ DEV-ONLY default so `docker compose up` works out of the box.
+      # NEVER use this value in production — generate a real secret with
+      # `openssl rand -base64 48` and set it in .env / on Render.
+      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-change-me-0123456789abcdef}
+      JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-30}
+      JWT_REFRESH_DAYS: ${JWT_REFRESH_DAYS:-14}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # No demo data in this project: the DB starts empty; ADMIN_* below
+      # creates the first Super Admin.
+      # First-run Super Admin, created only when the DB has no users.
+      # Set all three in .env, then remove ADMIN_PASSWORD after first login.
+      ADMIN_NAME: ${ADMIN_NAME:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_LOGO_URL: ${MAIL_LOGO_URL:-}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: nginx:alpine
+    container_name: mealmate-frontend
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  mealmate-postgres-data:

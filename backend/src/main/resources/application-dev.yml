@@ -1,0 +1,15 @@
+# Local dev without PostgreSQL: H2 in PostgreSQL mode, schema from JPA (Flyway off).
+# No demo data exists in this project. Set ADMIN_NAME/ADMIN_EMAIL/ADMIN_PASSWORD
+# for a first-run Super Admin on the empty dev database.
+spring:
+  datasource:
+    url: jdbc:h2:mem:mealmate;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+mealmate:
+  jwt-secret: dev-only-secret-change-me-at-least-32-chars-long

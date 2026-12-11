@@ -1,0 +1,23 @@
+# Keep the Docker build context lean and secret-free.
+# Secrets are injected by Render at runtime — never baked into the image.
+.git
+.github
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+frontend
+backend/target
+target
+*.md
+*.log
+.idea
+.vscode
+*.pem
+*.key
+credentials*.json
+application-local.yml
+application-secret*.yml
+application-prod.yml

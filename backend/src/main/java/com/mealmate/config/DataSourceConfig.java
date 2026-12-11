@@ -1,0 +1,193 @@
+package com.mealmate.config;
+
+import com.zaxxer.hikari.HikariDataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+
+import javax.sql.DataSource;
+import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * PostgreSQL (Supabase) datasource.
+ *
+ * <p>Two ways to configure, in priority order:
+ * <ol>
+ *   <li>{@code DATABASE_URL} — the Supabase connection string, e.g.
+ *       {@code postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres}
+ *       (transaction pooler) or the direct
+ *       {@code postgresql://postgres:[password]@db.[ref].supabase.co:5432/postgres}.</li>
+ *   <li>{@code DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD} via
+ *       {@code spring.datasource.*} in application.yml.</li>
+ * </ol>
+ *
+ * <p>Supabase pooler notes: the transaction pooler (port 6543, PgBouncer) does
+ * not support server-side prepared statements, so {@code prepareThreshold=0}
+ * is always set. SSL is required for any non-local host
+ * ({@code sslmode=require}); local Docker PostgreSQL gets
+ * {@code sslmode=disable}. Credentials are never logged.
+ */
+@Configuration
+public class DataSourceConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(DataSourceConfig.class);
+    private static final Set<String> LOCAL_HOSTS =
+            Set.of("localhost", "127.0.0.1", "::1", "postgres", "host.docker.internal");
+
+    /** Parsed DATABASE_URL: JDBC URL (no credentials inside) + credentials. */
+    public record ParsedDatabaseUrl(String jdbcUrl, String username, String password, String host, int port) {}
+
+    @Bean
+    public DataSource dataSource(Environment env,
+                                 @Value("${spring.datasource.url}") String url,
+                                 @Value("${spring.datasource.username:}") String username,
+                                 @Value("${spring.datasource.password:}") String password,
+                                 @Value("${spring.datasource.hikari.maximum-pool-size:5}") int poolSize) {
+        String databaseUrl = env.getProperty("DATABASE_URL");
+        boolean localProfile = Arrays.stream(env.getActiveProfiles())
+                .anyMatch(p -> p.equals("dev") || p.equals("test"));
+        HikariDataSource ds;
+        if (databaseUrl != null && !databaseUrl.isBlank()) {
+            ParsedDatabaseUrl parsed = parseDatabaseUrl(databaseUrl);
+            log.info("Database: PostgreSQL host={} port={} (via DATABASE_URL{})",
+                    parsed.host(), parsed.port(),
+                    parsed.port() == 6543 ? ", Supabase transaction pooler" : "");
+            ds = DataSourceBuilder.create().type(HikariDataSource.class)
+                    .url(parsed.jdbcUrl())
+                    .username(parsed.username() != null ? parsed.username() : username)
+                    .password(parsed.password() != null ? parsed.password() : password)
+                    .build();
+        } else {
+            String dbHost = env.getProperty("DB_HOST");
+            if (!localProfile && (dbHost == null || dbHost.isBlank())) {
+                throw new IllegalStateException(
+                        "Database is not configured: set DATABASE_URL to your Supabase connection string "
+                                + "(Supabase Dashboard > Project Settings > Database > Connection string), "
+                                + "or set DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD. "
+                                + "Refusing to start against a default/local database in production.");
+            }
+            ds = DataSourceBuilder.create().type(HikariDataSource.class)
+                    .url(url).username(username).password(password).build();
+        }
+        // Small pool: Supabase free tier + Render free tier. PgBouncer does the
+        // real pooling server-side; a big client pool only wastes connections.
+        ds.setMaximumPoolSize(Math.max(1, poolSize));
+        ds.setMinimumIdle(1);
+        ds.setConnectionTimeout(20_000);
+        ds.setValidationTimeout(5_000);
+        ds.setIdleTimeout(300_000);
+        ds.setKeepaliveTime(30_000);   // survive pooler/NAT idle drops
+        ds.setMaxLifetime(900_000);    // recycle before pooler-side limits bite
+        ds.setPoolName("mealmate-pool");
+        return ds;
+    }
+
+    /**
+     * Convert a Supabase/PostgreSQL {@code DATABASE_URL} to a JDBC URL.
+     * Accepts {@code postgres://}, {@code postgresql://} and ready-made
+     * {@code jdbc:postgresql://} URLs. Percent-encoded credentials are decoded
+     * (a literal {@code +} in a password stays a plus, per URI rules).
+     */
+    public static ParsedDatabaseUrl parseDatabaseUrl(String databaseUrl) {
+        String raw = databaseUrl.trim();
+        if (raw.startsWith("jdbc:postgresql://")) {
+            String rest = raw.substring("jdbc:postgresql://".length());
+            String hostPort = rest.split("[/?]", 2)[0];
+            String host = hostPort.contains(":") ? hostPort.substring(0, hostPort.lastIndexOf(':')) : hostPort;
+            int port = hostPort.contains(":")
+                    ? Integer.parseInt(hostPort.substring(hostPort.lastIndexOf(':') + 1)) : 5432;
+            return new ParsedDatabaseUrl(withPgParams(raw, host), null, null, host, port);
+        }
+        URI uri;
+        try {
+            uri = URI.create(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "DATABASE_URL is not a valid URL. Expected the Supabase connection string, e.g. "
+                            + "postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres", e);
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        if (!scheme.equals("postgres") && !scheme.equals("postgresql")) {
+            throw new IllegalStateException(
+                    "DATABASE_URL scheme must be postgresql:// (Supabase connection string), got: " + scheme);
+        }
+        if (uri.getHost() == null) {
+            throw new IllegalStateException(
+                    "DATABASE_URL has no host. Copy the full connection string from "
+                            + "Supabase Dashboard > Project Settings > Database > Connection string.");
+        }
+        String user = null, pass = null;
+        String userInfo = uri.getRawUserInfo();
+        if (userInfo != null && !userInfo.isBlank()) {
+            int colon = userInfo.indexOf(':');
+            if (colon >= 0) {
+                user = percentDecode(userInfo.substring(0, colon));
+                pass = percentDecode(userInfo.substring(colon + 1));
+            } else {
+                user = percentDecode(userInfo);
+            }
+        }
+        int port = uri.getPort() > 0 ? uri.getPort() : 5432;
+        String path = (uri.getPath() == null || uri.getPath().isBlank() || uri.getPath().equals("/"))
+                ? "/postgres" : uri.getPath();
+        String jdbc = "jdbc:postgresql://" + uri.getHost() + ":" + port + path
+                + (uri.getRawQuery() != null && !uri.getRawQuery().isBlank() ? "?" + uri.getRawQuery() : "");
+        return new ParsedDatabaseUrl(withPgParams(jdbc, uri.getHost()), user, pass, uri.getHost(), port);
+    }
+
+    /** Add sslmode / prepareThreshold / timeouts unless already present. */
+    private static String withPgParams(String jdbcUrl, String host) {
+        Map<String, String> params = new LinkedHashMap<>();
+        String base = jdbcUrl;
+        int q = jdbcUrl.indexOf('?');
+        if (q >= 0) {
+            base = jdbcUrl.substring(0, q);
+            for (String pair : jdbcUrl.substring(q + 1).split("&")) {
+                if (pair.isBlank()) continue;
+                int eq = pair.indexOf('=');
+                if (eq > 0) params.put(pair.substring(0, eq), pair.substring(eq + 1));
+                else params.put(pair, "");
+            }
+        }
+        params.putIfAbsent("sslmode", LOCAL_HOSTS.contains(host.toLowerCase()) ? "disable" : "require");
+        // Required for the Supabase transaction pooler (PgBouncer, port 6543):
+        // no server-side prepared statements. Harmless on direct connections.
+        params.putIfAbsent("prepareThreshold", "0");
+        params.putIfAbsent("connectTimeout", "10");
+        params.putIfAbsent("ApplicationName", "MealMate");
+        StringBuilder sb = new StringBuilder(base).append('?');
+        params.forEach((k, v) -> sb.append(k).append('=').append(v).append('&'));
+        sb.setLength(sb.length() - 1);
+        return sb.toString();
+    }
+
+    /** Percent-decode per RFC 3986 (unlike URLDecoder, '+' is a literal plus). */
+    private static String percentDecode(String s) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '%' && i + 2 < s.length()) {
+                int hi = Character.digit(s.charAt(i + 1), 16);
+                int lo = Character.digit(s.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.write((hi << 4) + lo);
+                    i += 2;
+                    continue;
+                }
+            }
+            byte[] b = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
+            out.write(b, 0, b.length);
+        }
+        return out.toString(StandardCharsets.UTF_8);
+    }
+}

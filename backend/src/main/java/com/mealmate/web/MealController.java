@@ -1,0 +1,159 @@
+package com.mealmate.web;
+
+import com.mealmate.domain.AppUser;
+import com.mealmate.domain.MealEntry;
+import com.mealmate.repo.Dao;
+import com.mealmate.security.AuthPrincipal;
+import com.mealmate.service.AdminNotificationService;
+import com.mealmate.service.AuditService;
+import com.mealmate.service.SettingsService;
+import com.mealmate.service.Views;
+import jakarta.validation.Valid;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+/**
+ * Meals. Any active user (member included) may add/edit meals for ALL members,
+ * including apply-all — but every change is audit-logged with before/after.
+ * Values 0–5 in 0.25 steps. Closed months: admin/manager only, with a reason.
+ * Meal-sheet gate: a user with mealSheetEnabled=false cannot receive ANY meal
+ * change (add/edit/delete, day/range/explicit list) — 403 MEAL_SHEET_DISABLED,
+ * whole request rejected, nothing written. Super/manager must toggle them ON
+ * first (PUT /users/{id}/meal-sheet). Apply-all (all=true) targets only
+ * mealSheetEnabled users, so OFF users never block or receive apply-all.
+ */
+@RestController
+@RequestMapping("/api/meals")
+@Transactional
+public class MealController extends Base {
+    private final AuditService audit;
+    private final SettingsService settings;
+    private final AdminNotificationService adminNotify;
+
+    public MealController(Dao dao, AuditService audit, SettingsService settings,
+                          AdminNotificationService adminNotify) {
+        super(dao); this.audit = audit; this.settings = settings; this.adminNotify = adminNotify;
+    }
+
+    @GetMapping
+    public Map<String, Object> list(@RequestParam(required = false) String month) {
+        String m = monthOrCurrent(month);
+        List<MealEntry> entries = dao.query(MealEntry.class,
+                "select e from MealEntry e where e.month=?1 order by e.day, e.userId", m);
+        return Views.map("month", m, "state", settings.monthState(m),
+                "entries", entries.stream().map(Views::meal).toList(),
+                "meals", matrix(m, entries));
+    }
+
+    /** {userId: [day1..dayN]} matrix, as the frontend meal sheet uses. */
+    public Map<String, Object> matrix(String month, List<MealEntry> entries) {
+        int days = Views.parseMonth(month).lengthOfMonth();
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (MealEntry e : entries) {
+            @SuppressWarnings("unchecked")
+            List<Double> row = (List<Double>) out.computeIfAbsent(String.valueOf(e.userId),
+                    k -> new ArrayList<>(Collections.nCopies(days, 0.0)));
+            if (e.day >= 1 && e.day <= days) row.set(e.day - 1, e.value);
+        }
+        return out;
+    }
+
+    @PutMapping("/day")
+    public Map<String, Object> putDay(@Valid @RequestBody Dtos.MealDayRequest r) {
+        AuthPrincipal actor = me();
+        checkDay(r.month(), r.day());
+        settings.assertMonthWritable(r.month(), r.reason());
+        // Pre-validate every target so an OFF user rejects the whole request
+        // before anything is written (no partial day update).
+        for (Dtos.MealEntryInput in : r.entries()) { checkValue(in.value()); mealSheetUserOr403(in.userId()); }
+        int changed = 0;
+        Set<Long> changedUsers = new LinkedHashSet<>();
+        for (Dtos.MealEntryInput in : r.entries())
+            if (setMeal(r.month(), r.day(), in.userId(), in.value(), r.reason())) {
+                changed++; changedUsers.add(in.userId());
+            }
+        if (changed > 0) notifyMealChange(actor, r.month(),
+                AdminNotificationService.dateLabel(r.month(), r.day()), changedUsers.size(), changed);
+        return Views.map("ok", true, "changed", changed);
+    }
+
+    /** Apply a value across a day range for the given users, or everyone on the roster (all=true). */
+    @PostMapping("/range")
+    public Map<String, Object> range(@Valid @RequestBody Dtos.MealRangeRequest r) {
+        AuthPrincipal actor = me();
+        checkValue(r.value());
+        if (r.fromDay() > r.toDay()) throw ApiException.bad("fromDay must be <= toDay.");
+        checkDay(r.month(), r.fromDay()); checkDay(r.month(), r.toDay());
+        settings.assertMonthWritable(r.month(), r.reason());
+        List<Long> userIds;
+        if (Boolean.TRUE.equals(r.all())) {
+            // Apply-all = meal-sheet roster only (ON, active, not deleted).
+            // OFF users with historical data stay visible in calc, but are
+            // never written by apply-all.
+            userIds = dao.all(AppUser.class).stream()
+                    .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status)
+                            && Boolean.TRUE.equals(u.mealSheetEnabled))
+                    .map(u -> u.id).toList();
+        } else {
+            if (r.userIds() == null || r.userIds().isEmpty())
+                throw ApiException.bad("Provide userIds or all=true.");
+            userIds = r.userIds();
+            userIds.forEach(this::mealSheetUserOr403); // reject whole request if any OFF
+        }
+        int changed = 0;
+        Set<Long> changedUsers = new LinkedHashSet<>();
+        for (Long uid : userIds)
+            for (int d = r.fromDay(); d <= r.toDay(); d++)
+                if (setMeal(r.month(), d, uid, r.value(), r.reason())) {
+                    changed++; changedUsers.add(uid);
+                }
+        // One summarized bell notification for the whole apply-all/range fill.
+        if (changed > 0) notifyMealChange(actor, r.month(),
+                AdminNotificationService.rangeLabel(r.month(), r.fromDay(), r.toDay()),
+                changedUsers.size(), changed);
+        return Views.map("ok", true, "changed", changed, "users", userIds.size());
+    }
+
+    /** One bell notification per meal action to all admins except the actor. */
+    private void notifyMealChange(AuthPrincipal actor, String month, String when, int members, int cells) {
+        String summary = actor.name() + " updated meals (" + members
+                + (members == 1 ? " member, " : " members, ") + when + ")";
+        adminNotify.notifyAdmins(actor.id(), "meal-update", summary,
+                summary + ". " + cells + (cells == 1 ? " entry" : " entries") + " changed.",
+                "meals@" + month);
+    }
+
+    private void checkValue(double v) {
+        if (v < 0 || v > 5 || Math.abs(v * 4 - Math.round(v * 4)) > 1e-9)
+            throw ApiException.bad("Meal value must be 0–5 in 0.25 steps.");
+    }
+
+    /** Target must be an active user ON the meal sheet, else 403 MEAL_SHEET_DISABLED. */
+    private AppUser mealSheetUserOr403(Long userId) {
+        AppUser u = rosterUserOr400(userId);
+        if (!"active".equals(u.status))
+            throw ApiException.bad(u.name + " is not an active user and cannot receive meals.");
+        if (!Boolean.TRUE.equals(u.mealSheetEnabled))
+            throw new ApiException(403, "MEAL_SHEET_DISABLED",
+                    u.name + " is not on the meal sheet (mealSheetEnabled=false). "
+                            + "A Super Admin or Manager must enable 'Add to meal sheet' for them first.");
+        return u;
+    }
+
+    private boolean setMeal(String month, int day, Long userId, double value, String reason) {
+        AppUser target = mealSheetUserOr403(userId);
+        MealEntry e = dao.one(MealEntry.class,
+                "select e from MealEntry e where e.month=?1 and e.day=?2 and e.userId=?3", month, day, userId);
+        double before = e == null ? 0 : e.value;
+        if (Math.abs(before - value) < 1e-9) return false;
+        if (e == null) { e = new MealEntry(); e.month = month; e.day = day; e.userId = userId; }
+        e.value = value;
+        dao.save(e);
+        audit.log(value == 0 ? "Meal delete" : (before == 0 ? "Meal add" : "Meal edit"), "meal",
+                target.name + " · " + month + "-" + String.format("%02d", day),
+                String.valueOf(before), String.valueOf(value), reason, month);
+        return true;
+    }
+}

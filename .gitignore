@@ -1,0 +1,69 @@
+# ── Secrets / environment ──────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Java / Maven ───────────────────────────────────────────────────────
+target/
+*.class
+*.jar
+*.war
+*.ear
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# ── Node / frontend tooling ────────────────────────────────────────────
+node_modules/
+dist/
+.npm
+.eslintcache
+
+# ── Logs ───────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── OS ─────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── IDE / editors ──────────────────────────────────────────────────────
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+*.swp
+*~
+
+# ── Local runtime data ─────────────────────────────────────────────────
+*.mv.db
+*.trace.db
+uploads/
+
+# ── NEVER commit secrets (all real values live in Render env vars) ───
+# Local Spring overrides that may contain real credentials:
+application-local.yml
+application-local.yaml
+application-secret*.yml
+application-secret*.yaml
+application-prod.yml
+application-prod.yaml
+**/application-local.yml
+**/application-secret*.yml
+**/application-prod.yml
+# Keys / certificates / credential files:
+*.pem
+*.key
+*.p12
+*.jks
+credentials*.json
+service-account*.json
+# Platform local state:
+.vercel/
+.render/

@@ -1,0 +1,84 @@
+package com.mealmate.service;
+
+import com.mealmate.domain.ActivityLog;
+import com.mealmate.domain.AppUser;
+import com.mealmate.repo.Dao;
+import com.mealmate.security.AuthPrincipal;
+import com.mealmate.security.RateLimitFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Server-side audit for EVERY mutation: actor, action, module, target, before, after,
+ * reason, IP, device. Visibility mirrors the UI policy:
+ *  super   -> everything
+ *  manager -> operational modules (meal, bazar, payment, room, settlement,
+ *             wifi, user) + own actions; never others' settings/security entries
+ *             (budget/close-day/email-toggle, logins, password events)
+ *  member  -> meal + bazar (any actor) + own actions only;
+ *             never others' room/settlement/payment/settings/security/email entries
+ * IP/device are exposed only to super or the actor themselves (see Views.activity).
+ */
+@Service
+public class AuditService {
+    private final Dao dao;
+    public AuditService(Dao dao) { this.dao = dao; }
+
+    public void log(String action, String module, String target, String before, String after) {
+        log(action, module, target, before, after, null, null);
+    }
+    public void log(String action, String module, String target, String before, String after,
+                    String reason, String month) {
+        AuthPrincipal p = AuthPrincipal.current();
+        ActivityLog e = new ActivityLog();
+        if (p != null) { e.actorId = p.id(); e.actorName = p.name(); e.actorRole = p.role(); }
+        e.action = action; e.module = module; e.target = target;
+        e.beforeText = before == null ? "—" : before;
+        e.afterText = after == null ? "—" : after;
+        e.reason = reason; e.month = month;
+        HttpServletRequest req = currentRequest();
+        if (req != null) {
+            e.ip = RateLimitFilter.clientIp(req);
+            String ua = req.getHeader("User-Agent");
+            e.device = ua == null ? null : (ua.length() > 300 ? ua.substring(0, 300) : ua);
+        }
+        dao.save(e);
+    }
+
+    /** For auth events where the principal is the user being authenticated. */
+    public void logAs(AppUser u, String action, String module, String target) {
+        ActivityLog e = new ActivityLog();
+        e.actorId = u.id; e.actorName = u.name; e.actorRole = u.role;
+        e.action = action; e.module = module; e.target = target;
+        e.beforeText = "—"; e.afterText = "—";
+        HttpServletRequest req = currentRequest();
+        if (req != null) {
+            e.ip = RateLimitFilter.clientIp(req);
+            String ua = req.getHeader("User-Agent");
+            e.device = ua == null ? null : (ua.length() > 300 ? ua.substring(0, 300) : ua);
+        }
+        dao.save(e);
+    }
+
+    private static final Set<String> MANAGER_MODULES = Set.of("meal", "bazar", "payment", "room", "settlement", "wifi", "user");
+    private static final Set<String> MEMBER_MODULES = Set.of("meal", "bazar");
+
+    public static boolean visibleTo(ActivityLog e, AuthPrincipal viewer) {
+        if (viewer == null) return false;
+        if (viewer.isSuper()) return true;
+        boolean own = Objects.equals(viewer.id(), e.actorId);
+        if (own) return true;
+        if (viewer.isManager()) return MANAGER_MODULES.contains(e.module);
+        return MEMBER_MODULES.contains(e.module);
+    }
+
+    private HttpServletRequest currentRequest() {
+        var attrs = RequestContextHolder.getRequestAttributes();
+        return attrs instanceof ServletRequestAttributes s ? s.getRequest() : null;
+    }
+}

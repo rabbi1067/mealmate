@@ -1,0 +1,86 @@
+# ═══════════════════════════════════════════════════════════════════════
+# MealMate backend — Render Blueprint
+#
+# Deploy: Render Dashboard → New → Blueprint → connect this repo.
+# Render reads this file, creates the web service from the root Dockerfile
+# and prompts for every `sync: false` value (secrets are never committed).
+# The frontend is deployed separately on Vercel (root directory: frontend/).
+# ═══════════════════════════════════════════════════════════════════════
+
+services:
+  - type: web
+    name: mealmate-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      # Render injects PORT automatically; the app must bind to it.
+      - key: TZ
+        value: Asia/Dhaka
+
+      # ── Database: Supabase PostgreSQL (see README "Deploy" step 1) ──
+      # RECOMMENDED: set DATABASE_URL to the Supabase connection string
+      # (Dashboard > Project Settings > Database > Connection string >
+      # Transaction pooler, port 6543):
+      #   postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres
+      - key: DATABASE_URL
+        sync: false
+      # Alternative discrete fields (leave unset if DATABASE_URL is set).
+      # Pooler: DB_HOST=aws-0-[region].pooler.supabase.com, DB_PORT=6543,
+      # DB_USERNAME=postgres.[ref]. Direct: db.[ref].supabase.co, 5432, postgres.
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "6543"
+      - key: DB_NAME
+        value: "postgres"
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Supabase requires TLS.
+      - key: DB_SSLMODE
+        value: "require"
+
+      # ── Auth ─────────────────────────────────────────────────────────
+      # Generate with: openssl rand -base64 48
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_ACCESS_MINUTES
+        value: "30"
+      - key: JWT_REFRESH_DAYS
+        value: "14"
+
+      # ── CORS — set to the exact Vercel domain, no trailing slash ────
+      # e.g. https://mealmate.vercel.app
+      - key: FRONTEND_ORIGIN
+        sync: false
+
+      # ── First-run Super Admin (created only if DB has no users) ─────
+      # Set all three before first deploy; password needs 8+ chars with a
+      # letter and a number. After first login you may delete ADMIN_PASSWORD.
+      - key: ADMIN_NAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+
+      # ── Email (optional; bazar-reminder mail, default OFF in app) ───
+      - key: MAIL_HOST
+        value: smtp.gmail.com
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Optional hosted logo for branded email; leave unset for text branding
+      - key: MAIL_LOGO_URL
+        sync: false
