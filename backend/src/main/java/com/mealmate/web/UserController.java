@@ -4,6 +4,10 @@ import com.mealmate.domain.AppUser;
 import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.service.AuditService;
+import com.mealmate.service.MailService;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.mealmate.service.Views;
 import jakarta.validation.Valid;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,9 +23,13 @@ import java.util.Map;
 public class UserController extends Base {
     private final PasswordEncoder encoder;
     private final AuditService audit;
+    private final MailService mail;
+    private final String frontendOrigin;
 
-    public UserController(Dao dao, PasswordEncoder encoder, AuditService audit) {
-        super(dao); this.encoder = encoder; this.audit = audit;
+    public UserController(Dao dao, PasswordEncoder encoder, AuditService audit, MailService mail,
+                          @Value("${mealmate.frontend-origin:}") String frontendOrigin) {
+        super(dao); this.encoder = encoder; this.audit = audit; this.mail = mail;
+        this.frontendOrigin = frontendOrigin == null ? "" : frontendOrigin.trim();
     }
 
     @GetMapping
@@ -131,12 +139,25 @@ public class UserController extends Base {
         requireSuper();
         if (me().id().equals(id)) throw ApiException.bad("You cannot do this to your own account.");
         AppUser u = userOr404(id);
+        boolean wasPending = "pending".equals(u.status);
         String before = "Status: " + u.status;
         u.status = status;
         dao.save(u);
         if ("blocked".equals(status))
             dao.update("update RefreshToken t set t.revoked=true where t.userId=?1", id);
         audit.log(action, "user", u.name, before, "Status: " + status);
+        // Approval confirmation email (async, after commit; mail failure never
+        // blocks or rolls back the approval). Only pending -> active, not unblock.
+        if (wasPending && "active".equals(status) && "User approve".equals(action)) {
+            AuthPrincipal actor = me();
+            String name = u.name, email = u.email, signInUrl = signInUrl();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    mail.sendAccountApprovedAsync(name, email, signInUrl,
+                            actor.id(), actor.name(), actor.role());
+                }
+            });
+        }
         return Views.map("user", Views.user(u));
     }
 
@@ -155,5 +176,12 @@ public class UserController extends Base {
 
     private String describe(AppUser u) {
         return u.name + " · " + u.email + " · " + u.role + " · " + u.status + " · mealSheet=" + u.mealSheetEnabled;
+    }
+
+    /** First configured frontend origin (CORS list may hold several), for the sign-in link. */
+    private String signInUrl() {
+        if (frontendOrigin.isBlank()) return "";
+        String first = frontendOrigin.split(",")[0].trim();
+        return first.startsWith("http://") || first.startsWith("https://") ? first : "";
     }
 }

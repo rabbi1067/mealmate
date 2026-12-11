@@ -5,6 +5,7 @@ import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.service.AdminNotificationService;
 import com.mealmate.service.AuditService;
+import com.mealmate.service.BazarDateService;
 import com.mealmate.service.SettingsService;
 import com.mealmate.service.Views;
 import jakarta.validation.Valid;
@@ -26,11 +27,13 @@ public class BazarController extends Base {
     private final AuditService audit;
     private final SettingsService settings;
     private final AdminNotificationService adminNotify;
+    private final BazarDateService bazarDates;
     static final int MAX_SLIP_IMAGE_CHARS = 2_800_000; // ~2 MB binary as base64
 
     public BazarController(Dao dao, AuditService audit, SettingsService settings,
-                           AdminNotificationService adminNotify) {
-        super(dao); this.audit = audit; this.settings = settings; this.adminNotify = adminNotify;
+                           AdminNotificationService adminNotify, BazarDateService bazarDates) {
+        super(dao); this.audit = audit; this.settings = settings;
+        this.adminNotify = adminNotify; this.bazarDates = bazarDates;
     }
 
     /** One bell notification per bazar action to all admins except the actor. */
@@ -167,17 +170,19 @@ public class BazarController extends Base {
     @GetMapping("/bazar-dates")
     public Map<String, Object> bazarDates(@RequestParam(required = false) String month) {
         String m = monthOrCurrent(month);
-        return Views.map("month", m, "bazarDates", dao.query(BazarDate.class,
-                "select e from BazarDate e where e.month=?1 order by e.fromDay", m)
+        // Carry-forward: unchanged duty ranges repeat automatically each month.
+        return Views.map("month", m, "bazarDates", bazarDates.effective(m)
                 .stream().map(Views::bazarDate).toList());
     }
 
     @PostMapping("/bazar-dates")
     public Map<String, Object> addBazarDate(@Valid @RequestBody Dtos.BazarDateRequest r) {
         requireAdmin();
+        bazarDates.materialize(r.month()); // copy-on-write: keep inherited duties
         BazarDate e = new BazarDate();
         applyDate(e, r, null);
         dao.save(e);
+        bazarDates.markExplicit(r.month());
         audit.log("Bazar date add", "bazar", nameOf(e.userId) + " · " + e.month, "—",
                 e.fromDay + "–" + e.toDay, r.reason(), e.month);
         return Views.map("entry", Views.bazarDate(e));
@@ -186,10 +191,11 @@ public class BazarController extends Base {
     @PutMapping("/bazar-dates/{id}")
     public Map<String, Object> editBazarDate(@PathVariable Long id, @Valid @RequestBody Dtos.BazarDateRequest r) {
         requireAdmin();
-        BazarDate e = findOr404(BazarDate.class, id);
+        BazarDate e = resolveDuty(id, r.month());
         String before = nameOf(e.userId) + " " + e.fromDay + "–" + e.toDay + " " + e.month;
-        applyDate(e, r, id);
+        applyDate(e, r, e.id);
         dao.save(e);
+        bazarDates.markExplicit(r.month());
         audit.log("Bazar date edit", "bazar", nameOf(e.userId) + " · " + e.month, before,
                 nameOf(e.userId) + " " + e.fromDay + "–" + e.toDay + " " + e.month, r.reason(), e.month);
         return Views.map("entry", Views.bazarDate(e));
@@ -197,13 +203,33 @@ public class BazarController extends Base {
 
     @DeleteMapping("/bazar-dates/{id}")
     public Map<String, Object> deleteBazarDate(@PathVariable Long id,
+                                               @RequestParam(required = false) String month,
                                                @RequestParam(required = false) String reason) {
         requireAdmin();
-        BazarDate e = findOr404(BazarDate.class, id);
+        BazarDate e = resolveDuty(id, month);
         String before = nameOf(e.userId) + " " + e.fromDay + "–" + e.toDay + " " + e.month;
         dao.delete(e);
+        // Explicit marker: deleting every duty must not resurrect inheritance.
+        bazarDates.markExplicit(e.month);
         audit.log("Bazar date delete", "bazar", before, before, "Deleted", reason, e.month);
         return Views.map("ok", true);
+    }
+
+    /**
+     * Resolve a duty for edit/delete. Inherited entries carry their source
+     * month's id; editing one materializes the viewed month first
+     * (copy-on-write) and edits the copy, leaving past months untouched.
+     */
+    private BazarDate resolveDuty(Long id, String month) {
+        BazarDate e = findOr404(BazarDate.class, id);
+        if (month == null || month.isBlank() || month.equals(e.month)) return e;
+        List<BazarDate> eff = bazarDates.effective(month);
+        int idx = -1;
+        for (int i = 0; i < eff.size(); i++) if (id.equals(eff.get(i).id)) { idx = i; break; }
+        if (idx < 0) throw ApiException.notFound("Bazar date");
+        List<BazarDate> rows = bazarDates.materialize(month);
+        if (idx >= rows.size()) throw ApiException.notFound("Bazar date");
+        return rows.get(idx);
     }
 
     private void applyDate(BazarDate e, Dtos.BazarDateRequest r, Long excludeId) {

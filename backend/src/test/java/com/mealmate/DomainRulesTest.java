@@ -68,15 +68,15 @@ class DomainRulesTest extends TestSupport {
         long member2 = userId("member2@test.local");
         mvc.perform(post("/api/bazar-dates").header("Authorization", bearer(manager))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":" + member1 + ",\"month\":\"2027-04\",\"fromDay\":1,\"toDay\":7}"))
+                        .content("{\"userId\":" + member1 + ",\"month\":\"2040-04\",\"fromDay\":1,\"toDay\":7}"))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/bazar-dates").header("Authorization", bearer(manager))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":" + member2 + ",\"month\":\"2027-04\",\"fromDay\":7,\"toDay\":14}"))
+                        .content("{\"userId\":" + member2 + ",\"month\":\"2040-04\",\"fromDay\":7,\"toDay\":14}"))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/bazar-dates").header("Authorization", bearer(manager))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":" + member2 + ",\"month\":\"2027-04\",\"fromDay\":8,\"toDay\":14}"))
+                        .content("{\"userId\":" + member2 + ",\"month\":\"2040-04\",\"fromDay\":8,\"toDay\":14}"))
                 .andExpect(status().isOk());
     }
 

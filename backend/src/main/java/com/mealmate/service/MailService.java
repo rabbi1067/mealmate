@@ -9,11 +9,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 /**
- * SMTP via MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD (app password) + MAIL_FROM.
- * For inbox (not spam) delivery the sending domain needs SPF + DKIM + DMARC — see README.
+ * SMTP via MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD (Gmail app password).
+ * The sender is always MAIL_USERNAME, shown with display name "MealMate";
+ * there is no separate from-address to configure. Authenticated Gmail SMTP
+ * normally lands in the inbox; for a custom domain add SPF + DKIM + DMARC.
  * Failures are logged and reported as false; they never crash callers/schedulers.
  *
  * Branding: MealMate — "ENGINEER BROTHERS", deep green #2F4A33 with a coral
@@ -30,23 +33,85 @@ public class MailService {
     public static final String CORAL = "#E8694D";
 
     private final ObjectProvider<JavaMailSender> sender;
+    private final AuditService audit;
     private final String host;
-    private final String from;
+    private final String from; // always MAIL_USERNAME — the one mailbox that sends everything
     private final String logoUrl;
 
-    public MailService(ObjectProvider<JavaMailSender> sender,
+    public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
                        @Value("${spring.mail.host:}") String host,
-                       @Value("${mealmate.mail-from:${spring.mail.username:}}") String from,
+                       @Value("${spring.mail.username:}") String username,
                        @Value("${mealmate.mail-logo-url:}") String logoUrl) {
-        this.sender = sender; this.host = host; this.from = from;
+        this.sender = sender; this.audit = audit; this.host = host;
+        this.from = username == null ? "" : username.trim();
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
-    public boolean configured() { return host != null && !host.isBlank() && sender.getIfAvailable() != null; }
+    public boolean configured() { return host != null && !host.isBlank() && !from.isBlank() && sender.getIfAvailable() != null; }
 
     public boolean sendBazarReminder(AppUser u, BazarDate d, String startDate) {
         return send(u.email, reminderSubject(startDate),
                 reminderText(u.name, d, startDate), reminderHtml(u.name, d, startDate, logoUrl));
+    }
+
+    /** Confirmation mail when an admin approves a pending account. */
+    public boolean sendAccountApproved(String name, String email, String signInUrl) {
+        return send(email, approvedSubject(),
+                approvedText(name, signInUrl), approvedHtml(name, signInUrl, logoUrl));
+    }
+
+    /**
+     * Async approval mail: approval itself never blocks or fails on mail.
+     * Outcome (sent / failed / skipped) is written to the Activity Log under
+     * the approving admin, with no secrets or addresses beyond the target name.
+     */
+    @Async
+    public void sendAccountApprovedAsync(String name, String email, String signInUrl,
+                                         Long actorId, String actorName, String actorRole) {
+        String outcome;
+        if (!configured() || from.isBlank()) {
+            log.info("Mail not configured; skipping approval email for {}", name);
+            outcome = "Skipped (mail not configured)";
+        } else {
+            outcome = sendAccountApproved(name, email, signInUrl)
+                    ? "Approval email sent" : "Approval email failed";
+        }
+        try {
+            audit.logAsActor(actorId, actorName, actorRole,
+                    "Approval email", "user", name, "Status: pending", outcome);
+        } catch (Exception e) {
+            log.error("Could not audit approval email outcome: {}", e.getMessage());
+        }
+    }
+
+    /** Statement / room-bill email. Body is the admin's text with tokens already
+     *  replaced server-side; summary + sign-in link are appended cleanly.
+     *  No attachment is faked — the full statement lives in the app. */
+    public boolean sendStatement(String name, String email, String subject, String heading,
+                                 String body, String signInUrl) {
+        return send(email, subject,
+                statementText(body, signInUrl), statementHtml(heading, body, signInUrl, logoUrl));
+    }
+
+    /** Async statement mail; outcome audited under the sending admin. */
+    @Async
+    public void sendStatementAsync(String name, String email, String subject, String heading,
+                                   String body, String signInUrl, String module, String month,
+                                   Long actorId, String actorName, String actorRole) {
+        String outcome;
+        if (!configured() || from.isBlank()) {
+            log.info("Mail not configured; skipping statement email for {}", name);
+            outcome = "Skipped (mail not configured)";
+        } else {
+            outcome = sendStatement(name, email, subject, heading, body, signInUrl)
+                    ? "Statement email sent" : "Statement email failed";
+        }
+        try {
+            audit.logAsActor(actorId, actorName, actorRole,
+                    "Statement email", module, name + " · " + month, "—", outcome);
+        } catch (Exception e) {
+            log.error("Could not audit statement email outcome: {}", e.getMessage());
+        }
     }
 
     public boolean sendPasswordReset(AppUser u, String code) {
@@ -63,6 +128,51 @@ public class MailService {
     }
 
     // ---------- branded templates (static so tests can render without SMTP) ----------
+
+    public static String statementText(String body, String signInUrl) {
+        String link = isHostedUrl(signInUrl)
+                ? "\nView the full statement in MealMate: " + signInUrl.trim() + "\n" : "";
+        return headerText() + (body == null ? "" : body.strip()) + "\n" + link + footerText();
+    }
+
+    public static String statementHtml(String heading, String body, String signInUrl, String logoUrl) {
+        StringBuilder paras = new StringBuilder();
+        for (String line : (body == null ? "" : body.strip()).split("\\n")) {
+            if (line.isBlank()) continue;
+            paras.append("<p style=\"margin:0 0 8px\">").append(esc(line.strip())).append("</p>");
+        }
+        String link = isHostedUrl(signInUrl)
+                ? "<p style=\"margin:16px 0 0\"><a href=\"" + esc(signInUrl.trim())
+                        + "\" style=\"background:" + GREEN + ";color:#ffffff;text-decoration:none;"
+                        + "padding:10px 22px;border-radius:8px;display:inline-block\">Open MealMate</a></p>"
+                : "";
+        return wrapHtml(logoUrl, heading, paras + link);
+    }
+
+    public static String approvedSubject() {
+        return "Your MealMate account is approved";
+    }
+
+    public static String approvedText(String name, String signInUrl) {
+        String link = isHostedUrl(signInUrl) ? "\nSign in: " + signInUrl.trim() + "\n" : "";
+        return headerText()
+                + "Hello " + name + ",\n\n"
+                + "Your MealMate account has been approved. You can now sign in.\n"
+                + link
+                + footerText();
+    }
+
+    public static String approvedHtml(String name, String signInUrl, String logoUrl) {
+        String link = isHostedUrl(signInUrl)
+                ? "<p style=\"margin:16px 0 0\"><a href=\"" + esc(signInUrl.trim())
+                        + "\" style=\"background:" + GREEN + ";color:#ffffff;text-decoration:none;"
+                        + "padding:10px 22px;border-radius:8px;display:inline-block\">Sign in</a></p>"
+                : "";
+        return wrapHtml(logoUrl, "Account approved",
+                "<p style=\"margin:0 0 12px\">Hello <b>" + esc(name) + "</b>,</p>"
+                + "<p style=\"margin:0\">Your MealMate account has been approved. "
+                + "You can now sign in.</p>" + link);
+    }
 
     public static String reminderSubject(String startDate) {
         return BRAND + " | Bazar duty reminder — starts tomorrow, " + startDate;
@@ -128,8 +238,10 @@ public class MailService {
         try {
             MimeMessage msg = sender.getObject().createMimeMessage();
             MimeMessageHelper h = new MimeMessageHelper(msg, true, "UTF-8");
-            if (from != null && !from.isBlank()) h.setFrom(from, BRAND);
-            h.setTo(to); h.setSubject(subject); h.setText(text, html); // text = plain fallback, html = branded
+            // From = the MAIL_USERNAME mailbox, display name "MealMate"; Reply-To the same.
+            h.setFrom(from, BRAND);
+            h.setReplyTo(from);
+            h.setTo(to); h.setSubject(subject); h.setText(text, html); // multipart: text + HTML alternative
             sender.getObject().send(msg);
             return true;
         } catch (Exception e) {

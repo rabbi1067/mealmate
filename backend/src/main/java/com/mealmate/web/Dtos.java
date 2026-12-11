@@ -110,6 +110,13 @@ public final class Dtos {
             Long userId, @DecimalMin("0") Double amount,
             List<RoomPaymentEntry> entries, String reason) {}
 
+    public record StatementEmailRequest(
+            @NotBlank @Pattern(regexp = "settlement|room") String kind,
+            @NotBlank @Pattern(regexp = MONTH_PATTERN) String month,
+            @NotEmpty @Size(max = 100) List<@NotNull Long> userIds,
+            @Size(max = 160) String subject,
+            @Size(max = 4000) String body) {}
+
     public record WifiRequest(@NotBlank @Size(max = 64) String ssid,
             @Size(max = 128) String password,
             @Pattern(regexp = "WPA|WPA2|WPA3|WEP|nopass") String security,

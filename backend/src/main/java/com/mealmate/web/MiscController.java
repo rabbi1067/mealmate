@@ -21,9 +21,12 @@ public class MiscController extends Base {
     private final SettingsService settings;
     private final CalcService calc;
     private final MealController meals;
+    private final BazarDateService bazarDates;
 
-    public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc, MealController meals) {
-        super(dao); this.audit = audit; this.settings = settings; this.calc = calc; this.meals = meals;
+    public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
+                          MealController meals, BazarDateService bazarDates) {
+        super(dao); this.audit = audit; this.settings = settings; this.calc = calc;
+        this.meals = meals; this.bazarDates = bazarDates;
     }
 
     @GetMapping("/health")
@@ -173,8 +176,7 @@ public class MiscController extends Base {
                         .stream().map(Views::bazar).toList(),
                 "boroBazar", dao.query(BoroBazar.class, "select e from BoroBazar e where e.month=?1 order by e.day, e.id", m)
                         .stream().map(Views::boro).toList(),
-                "bazarDates", dao.query(BazarDate.class, "select e from BazarDate e where e.month=?1 order by e.fromDay", m)
-                        .stream().map(Views::bazarDate).toList(),
+                "bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList(),
                 "slips", dao.query(Slip.class, "select e from Slip e where e.month=?1 order by e.id desc", m)
                         .stream().map(e -> Views.slip(e, false)).toList(),
                 "wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList(),

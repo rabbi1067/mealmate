@@ -8,4 +8,6 @@ public class BazarDate extends BaseEntity {
     @Column(name="from_day", nullable=false) public Integer fromDay;
     @Column(name="to_day", nullable=false) public Integer toDay;
     @Column(name="note", length=500) public String note;
+    /** True when this is a carry-forward copy from an earlier month (not stored). */
+    @Transient public boolean inherited;
 }

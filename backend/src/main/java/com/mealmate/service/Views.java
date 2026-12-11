@@ -55,7 +55,7 @@ public final class Views {
                 "quantity", e.quantity, "amount", e.amount, "note", e.note);
     }
     public static Map<String, Object> bazarDate(BazarDate e) {
-        return map("id", e.id, "userId", e.userId, "month", e.month, "fromDay", e.fromDay, "toDay", e.toDay, "note", e.note);
+        return map("id", e.id, "userId", e.userId, "month", e.month, "fromDay", e.fromDay, "toDay", e.toDay, "note", e.note, "inherited", e.inherited);
     }
     public static Map<String, Object> slip(Slip e, boolean includeImage) {
         Map<String, Object> m = map("id", e.id, "userId", e.userId, "month", e.month, "day", e.day,

@@ -29,10 +29,14 @@ public class ReminderService {
     private final Dao dao;
     private final SettingsService settings;
     private final MailService mail;
+    private final BazarDateService bazarDates;
+    private final AuditService audit;
     private final Clock clock;
 
-    public ReminderService(Dao dao, SettingsService settings, MailService mail, Clock clock) {
-        this.dao = dao; this.settings = settings; this.mail = mail; this.clock = clock;
+    public ReminderService(Dao dao, SettingsService settings, MailService mail,
+                           BazarDateService bazarDates, AuditService audit, Clock clock) {
+        this.dao = dao; this.settings = settings; this.mail = mail;
+        this.bazarDates = bazarDates; this.audit = audit; this.clock = clock;
     }
 
     @Scheduled(cron = "0 0 9 * * *", zone = "Asia/Dhaka")
@@ -46,13 +50,14 @@ public class ReminderService {
     public Map<String, Integer> runForDate(LocalDate today) {
         LocalDate tomorrow = today.plusDays(1);
         String month = YearMonth.from(tomorrow).toString();
-        List<BazarDate> duties = dao.query(BazarDate.class,
-                "select e from BazarDate e where e.month=?1 and e.fromDay=?2", month, tomorrow.getDayOfMonth());
+        // Effective duties: inherited (carry-forward) ranges remind too.
+        List<BazarDate> duties = bazarDates.effective(month).stream()
+                .filter(d -> d.fromDay == tomorrow.getDayOfMonth()).toList();
         int notified = 0, emailed = 0;
         for (BazarDate d : duties) {
             AppUser u = dao.find(AppUser.class, d.userId);
             if (u == null || Boolean.TRUE.equals(u.deleted) || !"active".equals(u.status)) continue;
-            String dedupe = "bazar-reminder:" + d.id + ":" + tomorrow;
+            String dedupe = "bazar-reminder:" + d.userId + ":" + tomorrow;
             Notification n = dao.one(Notification.class,
                     "select e from Notification e where e.dedupeKey=?1", dedupe);
             if (n == null) {
@@ -64,13 +69,17 @@ public class ReminderService {
                 dao.save(n); notified++;
             }
             if (settings.emailRemindersEnabled() && n.emailSentAt == null) {
+                boolean sent = false;
                 try {
-                    if (mail.sendBazarReminder(u, d, tomorrow.toString())) {
-                        n.emailSentAt = Instant.now(clock); dao.save(n); emailed++;
-                    }
+                    sent = mail.sendBazarReminder(u, d, tomorrow.toString());
+                    if (sent) { n.emailSentAt = Instant.now(clock); dao.save(n); emailed++; }
                 } catch (Exception e) {
                     log.error("Bazar reminder email failed for user {}", u.id, e);
                 }
+                // Every mail lands in the Activity Log (system actor; admin-visible).
+                audit.logAsActor(null, "MealMate", "system", "Bazar reminder email", "bazar",
+                        u.name + " · " + month, "—",
+                        sent ? "Reminder email sent" : "Reminder email failed");
             }
         }
         Map<String, Integer> out = new LinkedHashMap<>();

@@ -254,18 +254,34 @@ Secrets live **only** in env vars (Render dashboard / local `.env`) — never in
 | `MAIL_PORT` | | `587` | SMTP port (STARTTLS). |
 | `MAIL_USERNAME` | | — | SMTP username / sending address. Empty disables email. |
 | `MAIL_PASSWORD` | | — | Gmail **app password** (see below). Secret. |
-| `MAIL_FROM` | | `MealMate <you@gmail.com>` | From header with display name. |
 | `TZ` | | `Asia/Dhaka` | Timezone for dates, reminders, retention job. |
 
 ### Gmail app password (for `MAIL_PASSWORD`)
 
 1. Enable **2-Step Verification** on the Google account.
 2. Google Account → **Security → App passwords** → create one for "MealMate".
-3. Use the generated 16-character password as `MAIL_PASSWORD`, the Gmail address
-   as `MAIL_USERNAME`, and `MealMate <address@gmail.com>` as `MAIL_FROM`.
+3. Use the generated 16-character password as `MAIL_PASSWORD` and the Gmail
+   address as `MAIL_USERNAME`. That one mailbox sends everything (shown to
+   recipients as **MealMate**) — there is no separate from-address to set.
    Never use the account's real password.
 
 ## Email — keeping it out of spam
+
+When an admin approves a pending account, the user automatically gets a
+confirmation email ("Your MealMate account is approved") with a sign-in link.
+It is sent in the background — if mail is not configured or sending fails,
+the approval still succeeds and the outcome is written to the Activity Log.
+
+Settlement and Room statements can be emailed to selected members from the
+statement page (Super Admin and Manager). Summaries are computed from the
+database; every mail sent (approval, statement, room, reminder) is recorded
+in the Activity Log with sender, recipient and outcome.
+
+Bazar duty dates **carry forward automatically**: if nobody changes them,
+the same ranges repeat next month and next year (December 1–7 becomes
+January 1–7), clamped to shorter months. Editing a month makes that month
+explicit (past months unchanged); deleting all duties in a month keeps it
+empty. Reminders work off the effective (inherited) duties.
 
 The bazar-reminder email is **optional and OFF by default** (Super Admin toggle
 in Settings); the in-app bell notification always works without email.
@@ -282,9 +298,11 @@ in Settings); the in-app bell notification always works without email.
     and enable signing.
   - **DMARC** — TXT policy at `_dmarc.yourdomain` (start with `p=none` to
     monitor, then tighten to `quarantine`/`reject`).
-- Always use a clear **From name** (`MealMate <…>`), a real reply-to, plain
-  professional subject/body, and only mail users about their own duty —
-  low volume + expected mail is the best anti-spam signal.
+- The app already sends with From name **MealMate**, Reply-To set to the same
+  mailbox, and a plain-text + HTML version of every mail. Authenticated
+  Gmail SMTP normally lands in the inbox, but no sender can guarantee it —
+  if mail ever lands in spam, mark it "Not spam" once and consider the
+  custom-domain route above.
 
 ## Data retention policy
 

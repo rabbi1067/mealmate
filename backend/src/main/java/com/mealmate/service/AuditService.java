@@ -7,6 +7,8 @@ import com.mealmate.security.AuthPrincipal;
 import com.mealmate.security.RateLimitFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -62,6 +64,18 @@ public class AuditService {
             String ua = req.getHeader("User-Agent");
             e.device = ua == null ? null : (ua.length() > 300 ? ua.substring(0, 300) : ua);
         }
+        dao.save(e);
+    }
+
+    /** For async work (e.g. approval email) where no request/principal exists. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void logAsActor(Long actorId, String actorName, String actorRole,
+                           String action, String module, String target, String before, String after) {
+        ActivityLog e = new ActivityLog();
+        e.actorId = actorId; e.actorName = actorName; e.actorRole = actorRole;
+        e.action = action; e.module = module; e.target = target;
+        e.beforeText = before == null ? "—" : before;
+        e.afterText = after == null ? "—" : after;
         dao.save(e);
     }
 

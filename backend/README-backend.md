@@ -31,7 +31,7 @@ No Maven wrapper is bundled — a local Maven 3.9+ is required; the Docker build
 | `DATABASE_URL` | Supabase connection string `postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres` (transaction pooler) or direct `db.[ref].supabase.co:5432`. Backend adds `sslmode=require` + `prepareThreshold=0` (PgBouncer-safe). Takes precedence over `DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD` (+`DB_SSLMODE`). **Required in prod** (one of the two) — app refuses to start unconfigured |
 | `JWT_SECRET` | **Required in prod**, random 32+ chars; app refuses to start if weak/missing |
 | `FRONTEND_ORIGIN` | CORS allow-list, comma-separated (your Vercel URL) |
-| `MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD/MAIL_FROM` | SMTP; use an app password. Sending domain needs SPF + DKIM + DMARC or mail lands in spam |
+| `MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD` | SMTP (Gmail app password). Sender is always `MAIL_USERNAME`, shown as "MealMate" — no separate from-address. Used for password reset, account-approval confirmation, and optional bazar reminders |
 | `MAIL_LOGO_URL` | Optional hosted logo image URL for branded email (MealMate / ENGINEER BROTHERS, green `#2F4A33` + coral). Empty/invalid = text branding, no broken image |
 | `ADMIN_NAME` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | First-run bootstrap: if the DB has **no users** and all three are set, creates the initial Super Admin (BCrypt, `mealSheetEnabled=false`). Password needs 8+ chars with a letter and a number; a weak/invalid trio is logged and skipped (app still starts). Idempotent — once any user exists these never create/overwrite/reset anyone. Remove `ADMIN_PASSWORD` after first login |
 
