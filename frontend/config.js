@@ -11,4 +11,4 @@
 // app shows only a setup screen asking for the backend URL. An empty
 // database shows zeros and empty states, and an unreachable API shows an
 // error state with a Retry button.
-window.MEALMATE_API_BASE = '';
+window.MEALMATE_API_BASE = 'https://mealmate-lftz.onrender.com';
