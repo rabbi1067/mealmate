@@ -1,0 +1,43 @@
+// Inline SVG icon set, avatar and small icon-button renderers.
+import { esc, safeImg } from '../core/utils.js';
+import { t } from '../i18n/i18n.js';
+
+export const IC = {
+  room: 'M3 21V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14M3 21h18M9 21v-6h6v6M8 9h.01M12 9h.01M16 9h.01',
+  bolt: 'M13 2L3 14h8l-1 8 10-12h-8z',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  wifi: 'M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  user: 'M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 .01 0',
+  key: 'M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4',
+  pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 .01 0',
+  eyeoff:
+    'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  doc: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6',
+  home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
+  sheet: 'M4 4h16v16H4zM4 10h16M10 4v16',
+  cart: 'M3 4h2l2.5 11h10L20 7H6M9 20h.01M17 20h.01',
+  chart: 'M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-9',
+  log: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
+  users:
+    'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 10a3 3 0 1 0 .01 0M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3',
+};
+
+export const ic = (n) => `<svg class="i" viewBox="0 0 24 24"><path d="${IC[n] || ''}"/></svg>`;
+
+export const av = (u, c = '', b) => {
+  u = u || { n: '?' };
+  const pic = safeImg(u.pic),
+    s = pic ? ` style="background-image:url(&quot;${esc(pic)}&quot;)"` : '',
+    tx = pic ? '' : esc((u.n || '?')[0]);
+  return b
+    ? `<button class="av ${c}" data-a="um" title="${t('account')}"${s}>${tx}</button>`
+    : `<span class="av ${c}"${s}>${tx}</span>`;
+};
+
+export const ico = (a, id, ti, s) =>
+  `<button type="button" class="ib2 ${s === '✕' ? 'del' : ''}" data-a="${a}" data-id="${id}" title="${esc(ti)}" aria-label="${esc(ti)}">${ic(s === '✕' ? 'trash' : 'pen')}</button>`;

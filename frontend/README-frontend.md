@@ -1,8 +1,69 @@
 # MealMate — Frontend
 
-Static single-page app: `index.html` (UI + logic) + `config.js` (API base) +
-`assets/` (logo set). No build step, no dependencies to install. Bilingual EN/BN,
-PDF/PNG downloads, WiFi QR, Settlement/Room statements.
+Static single-page app, no build step and no dependencies to install.
+`index.html` is a thin shell; styles live in `css/`, logic in ES modules
+under `js/`, the API base in `config.js`, logos in `assets/`. Bilingual
+EN/BN, PDF/PNG downloads, WiFi QR, Settlement/Room statements.
+
+## Structure
+
+```
+frontend/
+  index.html            shell: head, stylesheet links, #root, config + module entry
+  config.js             window.MEALMATE_API_BASE (required, '' = setup screen)
+  vercel.json           cache/security headers (see Deploy)
+  assets/               logo set + favicon
+  css/                  cascade layers, loaded in numeric order — do not reorder
+    01-tokens.css  02-base.css  03-layout.css  04-components.css
+    05-paper-auth.css  06-statement-notifications.css  07-pages.css
+    08-wifi-room.css  09-users-overflow.css  10-theme.css  11-responsive.css
+    12-polish.css (empty states + mobile header/layout)
+  js/
+    app/        main.js (bootstrap + renderer), router.js, events.js, navigation.js
+    api/        client.js (fetch/JWT refresh), bootstrap.js (data mapping), auth.js
+    state/      store.js — S, server collections, settings, id counters, selectors
+    domain/     calc.js, room.js, activity.js, notifications.js, month-state.js,
+                user-validation.js
+    components/ layout.js (shell/header), modal.js, toast.js, bell.js, logo.js,
+                icons.js, charts.js, mailer.js, export-doc.js, profile.js,
+                footer.js, button.js, auth-feedback.js, room-bill-field.js
+    pages/      auth, dashboard, analytics, meal-sheet, payments, bazar,
+                bazar-dates, slips, settlement, room, room-statement,
+                room-bills, wifi, users, activity-log
+    i18n/       translations.js (EN/BN tables), months.js, i18n.js (t/bn)
+    core/       calendar.js, format.js, utils.js, render.js, libs.js,
+                downloads.js, password.js
+```
+
+Architecture notes:
+
+- Explicit ES-module imports/exports throughout; no build step, so module
+  files are served as-is. Keep new code in the matching layer (page logic in
+  `js/pages/`, shared UI in `js/components/`, pure rules in `js/domain/`).
+- `js/state/store.js` is the single shared state. Collections are mutated in
+  place by `js/api/bootstrap.js` and never reassigned; id counters live in
+  the exported `ids` object.
+- Pages/components request a redraw via `draw()` from `js/core/render.js`;
+  `js/app/main.js` registers the real renderer. This keeps the import graph
+  acyclic (the shell receives the routed page HTML as an argument).
+- CSS files are numbered cascade layers: later layers intentionally
+  override earlier ones (responsive polish last). Add new rules to the
+  matching layer, or append a new numbered layer — never reorder links.
+
+## Run locally
+
+ES modules require HTTP — opening `index.html` via `file://` will not work.
+Serve this folder with any static server, e.g.:
+
+```sh
+cd mealmate/frontend
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+(`npx serve .` works too.) With `MEALMATE_API_BASE` empty in `config.js`
+you get the setup screen; set it to your backend (local
+`http://localhost:8080` or the Render URL) for the real app.
 
 ## API base (required — no demo mode)
 
@@ -24,7 +85,11 @@ Settlement, Room and WiFi. API failure → a clear error state with a
 Set the **origin only** (no trailing `/api`). Tokens: access token in memory +
 `sessionStorage`, refresh token in `sessionStorage`, rotated via
 `POST /api/auth/refresh`; a `401` triggers one refresh and one retry.
-Server error messages are shown as toasts.
+Server error messages are shown as toasts. Bootstrap responses are
+cached in memory per month: page navigation never refetches (only an
+uncached month change or a mutation does), the previous month is
+prefetched after login, optional summary probes run in the background,
+and requests time out after 25s with a retry-friendly message.
 
 ## Logo (user-supplied set, in `assets/`)
 
@@ -49,8 +114,9 @@ shown instead of a broken image.
 
 To swap the logo: replace the files in `assets/` keeping the same names
 (keep each variant's aspect ratio; CSS sizes by width, height auto) and
-redeploy. Assets are cached 1 day (`vercel.json`), so a hard refresh may
-be needed after a swap.
+redeploy. Assets are cached immutably for 1 year (`vercel.json`), so after a
+swap either rename the files or expect returning visitors to keep the
+old logo until their cache expires.
 
 ## Calendar (automatic, 2-year window)
 
@@ -73,9 +139,10 @@ disabled/clamped. The bazar-duty reminder uses real "tomorrow"
    `no-cache` (see `vercel.json`), so the change takes effect immediately.
 5. On the backend, allow CORS from the Vercel origin.
 
-Local check: serve the folder with any static server, e.g.
-`npx serve .` — set `MEALMATE_API_BASE` in `config.js` to your backend
-(local `http://localhost:8080` or the Render URL); empty shows the setup screen.
+Cache headers (`vercel.json`): `index.html`/`config.js` are `no-cache`;
+`css/` and `js/` are `max-age=0, must-revalidate` (no fingerprinting, so
+deploys take effect immediately with cheap 304 revalidation); `assets/`
+are immutable for 1 year.
 
 ## API contract used
 
@@ -134,11 +201,9 @@ light/dark, mobile bottom safe-area.
 
 ## Known gaps
 
-- Statement/Room email composer: no backend send endpoint yet, so the UI
-  says email sending is not available and suggests downloading the PDF to
-  share manually. Nothing is faked or queued locally. (The bazar-reminder
-  email toggle **is** wired; the backend cron sends that mail.)
-- Everything else writes through the API: slips
+- Everything writes through the API, including the Settlement/Room
+  statement email composer (`POST /api/statements/email`, Super
+  Admin/Manager only) and slips
   (`POST/PUT/DELETE /api/slips`), budget and month close-day
   (`PUT /api/settings`), single-notification read, logout.
 

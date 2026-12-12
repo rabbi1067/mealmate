@@ -12,4 +12,4 @@ spring:
   flyway:
     enabled: false
 mealmate:
-  jwt-secret: dev-only-secret-change-me-at-least-32-chars-long
+  jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-at-least-32-chars-long}

@@ -5,6 +5,11 @@ server:
     mime-types: application/json,text/html,text/plain
     min-response-size: 1024
   forward-headers-strategy: framework
+  tomcat: # Render free 512MB: cap worker threads (default 200 wastes stack memory)
+    threads:
+      max: 50
+      min-spare: 5
+    accept-count: 100
   error: # never leak stack traces / SQL / internals in error bodies
     include-message: never
     include-stacktrace: never
@@ -22,7 +27,7 @@ spring:
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
     hikari:
-      maximum-pool-size: ${DB_POOL_SIZE:5}
+      maximum-pool-size: ${DB_POOL_SIZE:10}
       minimum-idle: 1
       connection-timeout: 20000
   jpa:

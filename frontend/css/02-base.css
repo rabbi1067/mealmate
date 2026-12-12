@@ -1,0 +1,71 @@
+/* MealMate — Reset, typography, buttons and form basics.
+   Cascade layer 02: stylesheets load in numeric order (see
+   index.html); later layers intentionally override earlier ones.
+   Do not reorder or merge without checking the cascade. */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font:
+    14px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.serif,
+h1,
+h3 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 600;
+}
+h1 {
+  font-size: 24px;
+  margin: 0;
+}
+h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.mu {
+  color: var(--mu);
+}
+.sm {
+  font-size: 12px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+.btn {
+  background: var(--ac);
+  color: var(--acx);
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 14px;
+  cursor: pointer;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.btn.g {
+  background: transparent;
+  color: var(--tx);
+  border: 1px solid var(--ln);
+}
+.btn.d {
+  background: var(--bd);
+  color: #fff;
+}
+.btn.s {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+}

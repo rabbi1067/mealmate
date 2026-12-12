@@ -1,0 +1,48 @@
+// Minimal ESLint flat config (no dependencies): correctness rules only.
+// Run: npx eslint js config.js
+export default [
+  {
+    files: ['js/**/*.js', 'config.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: {
+        window: 'readonly',
+        document: 'readonly',
+        navigator: 'readonly',
+        location: 'readonly',
+        sessionStorage: 'readonly',
+        localStorage: 'readonly',
+        fetch: 'readonly',
+        AbortController: 'readonly',
+        Blob: 'readonly',
+        URL: 'readonly',
+        Image: 'readonly',
+        FileReader: 'readonly',
+        console: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+        html2canvas: 'readonly',
+        qrcode: 'readonly',
+        atob: 'readonly',
+        TextEncoder: 'readonly',
+      },
+    },
+    rules: {
+      'no-undef': 'error',
+      'no-unused-vars': ['error', { args: 'after-used', caughtErrors: 'none' }],
+      'no-redeclare': 'error',
+      'no-dupe-keys': 'error',
+      'no-dupe-args': 'error',
+      'no-unreachable': 'error',
+      'valid-typeof': 'error',
+      'use-isnan': 'error',
+      'no-const-assign': 'error',
+      'no-func-assign': 'error',
+      'no-sparse-arrays': 'error',
+      'no-cond-assign': 'error',
+      'no-self-assign': 'error',
+      'no-unsafe-negation': 'error',
+    },
+  },
+];

@@ -1,0 +1,182 @@
+// Room bill editors: manage list, add/edit bill, set paid.
+import { apiMutate } from '../api/bootstrap.js';
+import { ic, ico } from '../components/icons.js';
+import { syncBill } from '../components/room-bill-field.js';
+import { toast } from '../components/toast.js';
+import { CUR } from '../core/calendar.js';
+import { mfull, mlabelEn } from '../core/format.js';
+import { draw } from '../core/render.js';
+import { esc, sum } from '../core/utils.js';
+import { log, rl } from '../domain/activity.js';
+import { notify } from '../domain/notifications.js';
+import { RT, RTI, notifyRoom, rcalc, rdesc, rmem, rname, rpart } from '../domain/room.js';
+import { bn, t } from '../i18n/i18n.js';
+import { RM, S, cu, isAdm, uf } from '../state/store.js';
+
+export function openRoomPaid(uid) {
+  if (!isAdm()) return;
+  const u = uf(uid),
+    m = S.month,
+    old = (RM.paid[m] || {})[uid] || 0;
+  if (!u) return;
+  S.modal = {
+    title: `${t('setpaid')} · ${u.n}`,
+    msg: t('rpaidh'),
+    f: [{ k: 'v', l: t('amount'), t: 'number', v: old }],
+    focus: 'v',
+    fn: (v) => {
+      if (!isAdm()) return t('deny');
+      const x = parseFloat(v.v);
+      if (v.v === '' || isNaN(x) || x < 0 || x > 1e7) return t('badamt');
+      if (!rl()) return t('rl');
+      (RM.paid[m] = RM.paid[m] || {})[uid] = x;
+      log('Room payment set', `${u.n} · ${mlabelEn(m)}`, null, `Paid: ${old}`, `Paid: ${x}`);
+      if (uid !== S.user)
+        notify(uid, 'info', 'nPaid', 'nPaidM', { b: old, a: x, w: cu().n }, 'room', m);
+      apiMutate('/api/room/payments', {
+        method: 'PUT',
+        body: { month: m, userId: uid, amount: x },
+      });
+      toast(t('saved'));
+    },
+  };
+  draw();
+}
+
+export function openBills() {
+  if (!isAdm()) return;
+  const R = rcalc(S.month);
+  S.modal = {
+    title: t('rmanage'),
+    msg: mfull(S.month),
+    ok: t('done'),
+    f: [],
+    fn: () => {},
+    pre: () =>
+      `<div class="pyl">${R.items.map((x) => `<div class="pyr"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><b>${esc(rname(x))}</b><div class="mu sm">${bn(rpart(x).length)} ${t('members')}${x.note ? ' · ' + esc(x.note) : ''}</div></div><span class="ac2">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`).join('') || `<div class="mu">${t('rnobill')}</div>`}</div>`,
+  };
+  draw();
+}
+
+export function openBill(id, type) {
+  if (!isAdm()) return;
+  const m = S.month,
+    x = id ? RM.items.find((z) => z.id === id) : null,
+    mem = rmem(),
+    taken = (k) => RM.items.some((z) => z.m === m && !z.del && z.type === k && z.id !== id),
+    tp = x ? x.type : type && !taken(type) ? type : ['rent', 'elec', 'net'].find((k) => !taken(k)) || 'other',
+    spl = x ? x.split : 'custom',
+    sel = x ? rpart(x) : mem.map((u) => u.id);
+  S.modal = {
+    title: x ? t('edit') : t('radd'),
+    wide: true,
+    grid: true,
+    focus: 'amt',
+    after: syncBill,
+    f: [
+      {
+        k: 'type',
+        l: t('rtype'),
+        t: 'select',
+        v: tp,
+        o: Object.keys(RT).map((k) => [
+          k,
+          t(RT[k]) + (k !== 'other' && taken(k) ? ' ✓' : ''),
+          k !== 'other' && taken(k),
+        ]),
+      },
+      {
+        k: 'split',
+        l: t('rsplit'),
+        t: 'select',
+        v: spl,
+        o: [
+          ['custom', t('rcustom')],
+          ['equal', t('requal')],
+        ],
+      },
+      { k: 'name', l: t('rbname'), v: x && x.type === 'other' ? x.name : '', full: 1 },
+      { k: 'amt', l: t('amount'), t: 'number', v: x && x.split === 'equal' ? x.amt : '', full: 1 },
+      { k: 'note', l: t('note'), v: x ? x.note || '' : '', full: 1 },
+      {
+        k: 'mem',
+        t: 'rmem',
+        sel,
+        cur: m === CUR,
+        auto: x ? x.auto : m === CUR,
+        cu: x && x.split === 'custom' ? x.cu : {},
+      },
+    ],
+    fn: (v) => {
+      if (!isAdm()) return t('deny');
+      const type = v.type,
+        spl = v.split,
+        note = v.note.trim(),
+        name = v.name.trim();
+      if (type === 'other' && (name.length < 2 || name.length > 40)) return t('rbnbad');
+      if (/[<>]/.test(name + note)) return t('badch');
+      if (note.length > 80) return t('bad');
+      if (
+        RM.items.some(
+          (z) =>
+            z.m === m &&
+            !z.del &&
+            z.id !== id &&
+            z.type === type &&
+            (type !== 'other' || z.name.trim().toLowerCase() === name.toLowerCase()),
+        )
+      )
+        return t('rdup');
+      let amt = 0,
+        ids = [],
+        cu = {};
+      if (spl === 'equal') {
+        amt = +v.amt;
+        if (v.amt === '' || !(amt > 0 && amt <= 1e7)) return t('badamt');
+        ids = mem.filter((u) => v['p' + u.id] === '1').map((u) => u.id);
+        if (!ids.length) return t('rnopart');
+      } else {
+        mem.forEach((u) => {
+          const a = +v['c' + u.id];
+          if (a > 0) {
+            cu[u.id] = a;
+            ids.push(u.id);
+          }
+        });
+        if (!ids.length) return t('rnopart');
+        amt = sum(Object.values(cu));
+        if (amt > 1e7) return t('badamt');
+      }
+      if (!rl()) return t('rl');
+      const auto = spl === 'equal' && m === CUR && v.auto === '1',
+        rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids, cu, auto, note };
+      if (x) {
+        const bf = rdesc(x);
+        Object.assign(x, rec, { ut: Date.now(), u: S.user });
+        log('Room bill edit', `${rname(x)} · ${mlabelEn(m)}`, null, bf, rdesc(x));
+        notifyRoom(x);
+      } else {
+        const n = Object.assign({ id: ++ids.room, m, ts: Date.now(), u: S.user }, rec);
+        RM.items.push(n);
+        log('Room bill add', `${rname(n)} · ${mlabelEn(m)}`, null, '—', rdesc(n));
+        notifyRoom(n);
+      }
+      apiMutate(x ? '/api/room/bills/' + x.id : '/api/room/bills', {
+        method: x ? 'PUT' : 'POST',
+        body: {
+          month: m,
+          type,
+          name: rec.name,
+          amount: amt,
+          participants: ids,
+          split: spl,
+          shares: cu,
+          auto,
+          note,
+        },
+      });
+      toast(t('saved'));
+    },
+  };
+  draw();
+}

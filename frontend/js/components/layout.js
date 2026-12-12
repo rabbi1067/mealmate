@@ -1,0 +1,80 @@
+// App chrome: header, sidebar/mobile shell, KPI cards, search, tools.
+// shell(pageHtml) receives the routed page from the router (no cycle).
+import { bellH } from './bell.js';
+import { devFoot } from './footer.js';
+import { av, ic } from './icons.js';
+import { logoImg } from './logo.js';
+import { acMenu } from './profile.js';
+import { CUR, RET_MIN, TODAY, YEARS } from '../core/calendar.js';
+import { fx } from '../core/format.js';
+import { esc, pad, sum } from '../core/utils.js';
+import { stChip } from '../domain/month-state.js';
+import { bn, t } from '../i18n/i18n.js';
+import { MN } from '../i18n/months.js';
+import { S, big, bz, cu, live } from '../state/store.js';
+
+export const kpi = (c, l, v, i, s) =>
+  `<div class="c ${c}"><small>${l}</small>${ic(i)}<b>${v}</b><em>${s || '&nbsp;'}</em></div>`;
+
+export const empty = () => `<div class="card es">${t('nodata')}</div>`;
+
+/* Professional empty state: icon, title, one-line hint, optional next action. */
+export const emptyState = (icon, title, msg, action = '') =>
+  `<div class="card esx"><span class="esx-i">${ic(icon)}</span><h3>${title}</h3><p>${msg}</p>${action}</div>`;
+
+export const tools = () =>
+  `<button class="btn g ib" data-a="langt" title="Language"><span class="w">${S.lang === 'bn' ? 'English' : 'বাংলা'}</span><span class="n">${S.lang === 'bn' ? 'EN' : 'বাং'}</span></button><button class="btn g ib" data-a="theme"><span class="w">${S.theme === 'dark' ? '☀ ' + t('dayk') : '☾ ' + t('night')}</span><span class="n">${S.theme === 'dark' ? '☀' : '☾'}</span></button>`;
+
+export const srch = () =>
+  `<input class="in sr" data-a="q" placeholder="${t('search')}" value="${esc(S.q[S.page] || '')}">`;
+
+export const skel = () =>
+  '<div class="skel"></div><div class="skel"></div><div class="skel" style="height:240px"></div>';
+
+export const kpis = (c) => {
+  const el = S.month === CUR ? TODAY : c.D;
+  return `<div class="kg kg6">${kpi('g', t('tcost'), fx(c.cost, 0), 'cart', `${t('bazar')} ${fx(c.bs, 0)} + ${t('bigb')} ${fx(c.bg, 0)}`)}${kpi('p', t('rate'), fx(c.rate), 'chart', t('perMeal'))}${kpi('l', t('tmeals'), fx(c.T), 'sheet', `${t('avgday')}: ${fx(c.cost / el, 0)}`)}${kpi('n', t('outst'), fx(sum(c.rows.map((r) => Math.max(r.due, 0))), 0), 'users', `${t('paid')} ${fx(c.paid, 0)}`)}${kpi('g', t('tusers'), bn(live().filter((u) => u.s === 'active').length), 'users', `${bn(c.rows.length)} ${t('members')}`)}${kpi('p', t('entries'), bn(bz(S.month).length + big(S.month).length), 'cart', 'Bazar + Boro')}</div>`;
+};
+
+export function head() {
+  const me = cu(),
+    sm = ['dash', 'meals', 'bazar', 'charts', 'stmt', 'room'].includes(S.page);
+  const ys = `<select data-a="y">${YEARS.map((y) => `<option value="${y}" ${S.y === y ? 'selected' : ''}>${bn(y)}</option>`).join('')}</select>`,
+    ms = `<select data-a="mo">${MN[S.lang === 'bn' ? 1 : 0]
+      .map((m, i) => {
+        const k = S.y + '-' + pad(i + 1);
+        return `<option value="${i + 1}" ${S.mo === i + 1 ? 'selected' : ''} ${k > CUR || k < RET_MIN ? 'disabled' : ''}>${m}${k === CUR ? ' ★' : ''}</option>`;
+      })
+      .join('')}</select>`;
+  return `<header class="hd">${logoImg('icon', 'mhicon')}<div class="ht"><h1>${t(S.page === 'log' && me.r === 'member' ? 'logm' : S.page)}</h1><div class="mu sm">${esc(me.n)} · ${t(me.r)}</div>${sm ? `<div style="margin-top:6px">${stChip(S.month)}</div>` : ''}</div><div class="hr">${tools()}${bellH()}<div class="acw">${av(me, '', 1)}${S.um ? acMenu() : ''}</div></div>${sm ? `<div class="hf">${ys}${ms}</div>` : ''}</header>`;
+}
+
+export const apiErrV = () =>
+  `<div class="card apierr" role="alert"><h3>${t('loadfail')}</h3><p>${esc(S.apiErr || '')}</p><button class="btn" data-a="apiretry">${t('retry')}</button></div>`;
+
+export function shell(pageHtml) {
+  const me = cu(),
+    M = me.r === 'member',
+    G = [
+      [
+        ['dash', 'home'],
+        ['meals', 'sheet'],
+        ['bazar', 'cart'],
+        ['charts', 'chart'],
+        ['stmt', 'doc'],
+      ],
+      [
+        ['room', 'room'],
+        ['wifi', 'wifi'],
+      ],
+      [['log', 'log'], ...(me.r !== 'member' ? [['users', 'users']] : [])],
+    ],
+    flat = G.flat(),
+    PR = ['dash', 'meals', 'bazar', 'stmt'],
+    ex = flat.filter((n) => !PR.includes(n[0])),
+    GL = [t('gMess'), t('gExtra'), M ? t('gAct') : t('gAdm')],
+    lab = (n) => t(n[0] === 'log' && M ? 'logm' : n[0]),
+    btn = (n) =>
+      `<button class="nv ${PR.includes(n[0]) ? '' : 'mx'} ${S.page === n[0] ? 'on' : ''}" data-a="nav" data-p="${n[0]}">${ic(n[1])}<span class="w">${lab(n)}</span><span class="n">${t('n_' + n[0])}</span></button>`;
+  return `<div class="app"><aside><div class="logo">${logoImg('h')}</div>${G.map((g, i) => `<div class="ngl">${GL[i]}</div>${g.map(btn).join('')}`).join('')}<button class="nv more ${ex.some((n) => S.page === n[0]) ? 'on' : ''}" data-a="more">${ic('grid')}<span class="n">${t('more')}</span></button></aside>${S.mm ? `<div class="mm">${ex.map((n) => `<button class="mmi ${S.page === n[0] ? 'on' : ''}" data-a="nav" data-p="${n[0]}">${ic(n[1])}<span>${lab(n)}</span></button>`).join('')}</div>` : ''}<main>${head()}${S.loading ? skel() : pageHtml}${devFoot()}</main></div>`;
+}

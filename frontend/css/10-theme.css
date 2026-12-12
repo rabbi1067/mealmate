@@ -1,0 +1,262 @@
+/* MealMate — Logo variants, toast redesign, API error/empty states, button spinner.
+   Cascade layer 10: stylesheets load in numeric order (see
+   index.html); later layers intentionally override earlier ones.
+   Do not reorder or merge without checking the cascade. */
+/* ===== logo + toast redesign + api error/empty states ===== */
+/* user logo set (assets/): horizontal sidebar, stacked login, icon mobile.
+   Light variant = dark-green text (for light bg); -dark variant = cream text
+   (for dark bg). Both variants render; CSS shows one, mirroring the theme
+   variables: explicit data-theme wins, else prefers-color-scheme. */
+.logo {
+  display: flex;
+  align-items: center;
+}
+.logop {
+  display: block;
+  line-height: 0;
+  max-width: 100%;
+}
+.logoimg {
+  width: 176px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.logo-dark {
+  display: none;
+}
+:root[data-theme='dark'] .logo-dark {
+  display: block;
+}
+:root[data-theme='dark'] .logo-light {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .logo-dark {
+    display: block;
+  }
+  :root:not([data-theme='light']) .logo-light {
+    display: none;
+  }
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brandstack {
+  justify-content: center;
+  margin-bottom: 20px;
+}
+.brandstack .logoimg {
+  width: 172px;
+  max-width: 64vw;
+}
+.logofb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.brandstack .logofb {
+  width: 72px;
+  height: 72px;
+}
+.logoimg.logoicon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex: none;
+}
+.logoimg.mhicon {
+  display: none;
+}
+.stlogo {
+  width: 152px;
+  max-width: 60vw;
+  height: auto;
+  display: block;
+  margin-bottom: 4px;
+}
+.mllogo .logoimg {
+  width: 128px;
+}
+@media (max-width: 900px) {
+  .logo {
+    display: none;
+  }
+  .logoimg.mhicon {
+    display: block;
+  }
+}
+.tstk {
+  position: fixed;
+  right: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  top: auto;
+  left: auto;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(380px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.tt {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  gap: 11px;
+  align-items: flex-start;
+  background: var(--card);
+  color: var(--tx);
+  border: 1px solid var(--ln);
+  border-left: 1px solid var(--ln);
+  border-radius: 14px;
+  padding: 13px 12px 13px 16px;
+  box-shadow:
+    0 12px 32px rgba(20, 16, 8, 0.18),
+    0 2px 6px rgba(20, 16, 8, 0.08);
+  font-size: 14px;
+  line-height: 1.45;
+  animation: toast-in 0.28s cubic-bezier(0.21, 1.02, 0.55, 1.15);
+}
+.tt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--lt);
+}
+.tt.ok::before,
+.tt.toast-success::before {
+  background: #3d8b4f;
+}
+.tt.err::before,
+.tt.toast-error::before {
+  background: var(--bd);
+}
+.tt.warn::before,
+.tt.toast-warning::before {
+  background: #c49a1c;
+}
+.tt.info::before,
+.tt.toast-info::before {
+  background: var(--lt);
+}
+.tt.out {
+  opacity: 0;
+  transform: translateX(14px);
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+.tt .ndot {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  margin-top: 1px;
+}
+.tt .tmsg {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tt .tx {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: none;
+  border: 0;
+  color: var(--mu);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.tt .tx:hover {
+  background: var(--ln);
+  color: var(--tx);
+}
+.tt .tx:focus-visible {
+  outline: 2px solid var(--lt);
+  outline-offset: 1px;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 700px) {
+  .tstk {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt {
+    animation: none;
+  }
+  .tt.out {
+    transition: none;
+  }
+}
+.apierr {
+  text-align: center;
+  padding: 44px 20px;
+}
+.apierr h3 {
+  margin-bottom: 8px;
+}
+.apierr p {
+  color: var(--mu);
+  margin: 0 auto 18px;
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+.es2 {
+  text-align: center;
+  padding: 26px 16px;
+  color: var(--mu);
+  margin-bottom: 20px;
+}
+.btn[disabled] {
+  opacity: 0.65;
+  cursor: wait;
+}
+.btn .spin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: btnspin 0.7s linear infinite;
+}
+@keyframes btnspin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn .spin {
+    animation: none;
+  }
+}

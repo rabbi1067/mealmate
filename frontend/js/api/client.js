@@ -1,0 +1,133 @@
+// API client: config.js sets window.MEALMATE_API_BASE to the Render
+// backend origin (no /api suffix). The API base is REQUIRED: empty shows
+// only a setup screen. JWT access token in memory + sessionStorage,
+// refresh token in sessionStorage, rotated via POST /api/auth/refresh;
+// a 401 triggers one refresh + one retry. Posture: sessionStorage only
+// (tab-scoped, cleared on tab close; never localStorage/cookies), tokens
+// never logged or put in URLs, logout/refresh-failure clears both. XSS
+// is the residual risk, mitigated by esc() on every render + CSP
+// (vercel.json, script-src without unsafe-inline).
+import { S } from '../state/store.js';
+
+export const DEPLOY = {
+  apiBase: ((typeof window !== 'undefined' && window.MEALMATE_API_BASE) || '')
+    .replace(/\/+$/, '')
+    .replace(/\/api$/, ''),
+};
+
+export const apiMode = !!DEPLOY.apiBase;
+
+if (apiMode) {
+  try {
+    const _o = new URL(DEPLOY.apiBase).origin;
+    ['preconnect', 'dns-prefetch'].forEach((r) => {
+      const l = document.createElement('link');
+      l.rel = r;
+      l.href = _o;
+      if (r === 'preconnect') l.crossOrigin = 'anonymous';
+      document.head.appendChild(l);
+    });
+  } catch (e) {}
+}
+
+let _access = '';
+try {
+  _access = sessionStorage.getItem('mealmate-access') || '';
+} catch (e) {}
+const _refreshTok = () => {
+  try {
+    return sessionStorage.getItem('mealmate-refresh') || '';
+  } catch (e) {
+    return '';
+  }
+};
+function _tok(a, r) {
+  _access = a || '';
+  try {
+    if (a) sessionStorage.setItem('mealmate-access', a);
+    else sessionStorage.removeItem('mealmate-access');
+    if (r) sessionStorage.setItem('mealmate-refresh', r);
+    else if (r === '') sessionStorage.removeItem('mealmate-refresh');
+  } catch (e) {}
+}
+async function _raw(path, opts, auth) {
+  opts = opts || {};
+  let res;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
+  try {
+    res = await fetch(DEPLOY.apiBase + path, {
+      signal: ctl ? ctl.signal : undefined,
+      method: opts.method || 'GET',
+      headers: Object.assign(
+        opts.body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        auth !== false && _access ? { Authorization: 'Bearer ' + _access } : {},
+      ),
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (e) {
+    const timedOut = e && e.name === 'AbortError';
+    throw new Error(
+      timedOut
+        ? typeof S !== 'undefined' && S.lang === 'bn'
+          ? 'সার্ভার বেশি সময় নিচ্ছে। আবার চেষ্টা করুন।'
+          : 'Server is taking too long. Please try again.'
+        : typeof S !== 'undefined' && S.lang === 'bn'
+          ? 'সার্ভারে সংযোগ করা যাচ্ছে না'
+          : 'Cannot reach the server',
+    );
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const txt = await res.text();
+  let data = null;
+  try {
+    data = txt ? JSON.parse(txt) : null;
+  } catch (e) {
+    data = txt;
+  }
+  if (!res.ok) {
+    let _m = (data && (data.message || (typeof data.error === 'string' ? data.error : ''))) || '';
+    if (
+      _m.length > 90 ||
+      /exception|stack|sql|traceback|internal|java\.|org\.spring|at com\./i.test(_m)
+    )
+      _m = '';
+    const err = new Error(
+      _m ||
+        (typeof S !== 'undefined' && S.lang === 'bn'
+          ? 'কিছু ভুল হয়েছে। আবার চেষ্টা করুন।'
+          : 'Something went wrong. Try again.'),
+    );
+    err.status = res.status;
+    err.code = (data && (data.code || data.errorCode || (data.error && data.error.code))) || '';
+    throw err;
+  }
+  return data;
+}
+export async function apiFetch(path, opts) {
+  try {
+    return await _raw(path, opts);
+  } catch (e) {
+    if (e.status !== 401 || path.indexOf('/api/auth/') === 0) throw e;
+    const rt = _refreshTok();
+    if (!rt) throw e;
+    try {
+      const d = await _raw(
+        '/api/auth/refresh',
+        { method: 'POST', body: { refreshToken: rt } },
+        false,
+      );
+      _tok(d.accessToken, d.refreshToken || rt);
+    } catch (e2) {
+      _tok('', '');
+      if (typeof S !== 'undefined') S.user = 0;
+      throw e;
+    }
+    return _raw(path, opts);
+  }
+}
+
+export const hasSession = () => !!(_access || _refreshTok());
+export const setTokens = _tok;
+export const clearTokens = () => _tok('', '');

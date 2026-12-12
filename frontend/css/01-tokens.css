@@ -1,0 +1,57 @@
+/* MealMate — Design tokens + dark theme variables.
+   Cascade layer 01: stylesheets load in numeric order (see
+   index.html); later layers intentionally override earlier ones.
+   Do not reorder or merge without checking the cascade. */
+:root {
+  --bg: #f7f3ec;
+  --card: #fff;
+  --tx: #23201b;
+  --mu: #7b756b;
+  --ln: #e8e1d5;
+  --g: #e1e8d5;
+  --gt: #35603a;
+  --p: #f8d0c2;
+  --pt: #b8502f;
+  --l: #dedaee;
+  --lt: #51468f;
+  --ac: #35603a;
+  --acx: #fff;
+  --bd: #c0462c;
+  --sh: 0 1px 2px rgba(40, 30, 10, 0.05), 0 6px 18px rgba(40, 30, 10, 0.05);
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #171510;
+    --card: #211e18;
+    --tx: #f0ebe1;
+    --mu: #a39c8e;
+    --ln: #37322a;
+    --g: #2a3a2c;
+    --gt: #a9d4a5;
+    --p: #4a2d24;
+    --pt: #f4a88f;
+    --l: #302d49;
+    --lt: #bab3f0;
+    --ac: #a9d4a5;
+    --acx: #14120e;
+    --bd: #f08a72;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #171510;
+  --card: #211e18;
+  --tx: #f0ebe1;
+  --mu: #a39c8e;
+  --ln: #37322a;
+  --g: #2a3a2c;
+  --gt: #a9d4a5;
+  --p: #4a2d24;
+  --pt: #f4a88f;
+  --l: #302d49;
+  --lt: #bab3f0;
+  --ac: #a9d4a5;
+  --acx: #14120e;
+  --bd: #f08a72;
+}

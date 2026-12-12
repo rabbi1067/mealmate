@@ -382,9 +382,20 @@ pooler** (same host, port 5432), deploy once so migrations run, then switch
 back to 6543.
 
 **Backend is slow on first request (Render free tier cold start)**
-Free Render services spin down after inactivity; the first request can take
-~30–60 s while the container wakes. The frontend shows a loading state — this
-is expected on the free plan. Upgrading the Render plan removes spin-down.
+Free Render services spin down after ~15 minutes without traffic; the first
+request then waits for the container + JVM to wake (often 30–60 s; a ~13 s
+login right after idle is this, not the login code — warm login/bootstrap are
+sub-second). No code change removes this on the free plan; upgrading the
+Render plan removes spin-down. Mitigation (best-effort, no guarantee): point a
+free external cron/uptime pinger (e.g. cron-job.org, UptimeRobot) at
+`GET https://<your-backend>.onrender.com/api/health` every ~10 minutes — that
+endpoint is deliberately cheap (no database query) and keeps the instance
+awake. Note the free plan's monthly instance hours: keeping one service awake
+24/7 can exhaust them before month-end, after which it sleeps until the next
+month. Supabase free projects also pause after about a week with no database
+activity (Dashboard → Restore); regular app use or the health ping alone does
+not touch the database, so log in / open the app occasionally, or accept the
+one-click restore.
 
 **Backend exits immediately at startup**
 Almost always `JWT_SECRET` missing/too short (fail-fast by design) or a bad DB

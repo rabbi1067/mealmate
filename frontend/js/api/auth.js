@@ -1,0 +1,127 @@
+// Backend JWT auth calls. The password-reset opener is registered by
+// the auth page (setResetOpener) so this layer never imports a page.
+import { clearApiData, refreshBootstrap } from './bootstrap.js';
+import { apiFetch, setTokens } from './client.js';
+import { aerr } from '../components/auth-feedback.js';
+import { loginToasts, toast } from '../components/toast.js';
+import { CUR, PREV } from '../core/calendar.js';
+import { draw } from '../core/render.js';
+import { t } from '../i18n/i18n.js';
+import { S, setMonth } from '../state/store.js';
+
+let resetOpener = null;
+export function setResetOpener(fn) {
+  resetOpener = fn;
+}
+const openReset = () => {
+  if (resetOpener) resetOpener();
+};
+
+export async function apiLogin(e, p) {
+  try {
+    const d = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: { email: e, password: p },
+    });
+    setTokens(d.accessToken, d.refreshToken);
+    clearApiData();
+    if (d.user) S.user = d.user.id;
+    S.page = 'dash';
+    setMonth(CUR);
+    S.note = '';
+    await refreshBootstrap(S.month, true);
+    toast(t('loginOk'), 'ok', true);
+    loginToasts(S.user);
+    draw();
+    /* Prefetch previous month in the background for instant month switch. */
+    setTimeout(() => refreshBootstrap(PREV, false, { apply: false }).catch(() => {}), 1200);
+  } catch (err) {
+    if (S.user && S.apiErr) {
+      draw();
+      return;
+    }
+    const m =
+      err.code === 'ACCOUNT_PENDING'
+        ? t('pendmsg')
+        : err.code === 'ACCOUNT_BLOCKED'
+          ? t('blockedmsg')
+          : err.code === 'INVALID_CREDENTIALS' || err.status === 401
+            ? t('badcred')
+            : err.message || t('badcred');
+    aerr(m, err.code === 'INVALID_CREDENTIALS' || err.status === 401 ? 'lp' : undefined);
+    toast(m, 'err', true);
+  }
+}
+export async function apiRegister(v, p) {
+  try {
+    const d = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: v.n, email: v.e, phone: v.ph, address: v.ad, password: p },
+    });
+    if (d && d.accessToken) {
+      setTokens(d.accessToken, d.refreshToken);
+      if (d.user) S.user = d.user.id;
+      S.page = 'dash';
+      setMonth(CUR);
+      await refreshBootstrap(S.month, true);
+      toast(t('loginOk'), 'ok', true);
+      draw();
+    } else {
+      S.am = 'login';
+      S.note = t('regok');
+      draw();
+      toast(t('regok'), 'ok', true);
+    }
+  } catch (err) {
+    const m = err.code === 'EMAIL_TAKEN' ? t('emailtaken') : err.message || t('bad');
+    aerr(m, err.code === 'EMAIL_TAKEN' ? 'le' : undefined);
+    toast(m, 'err', true);
+  }
+}
+export async function apiForgot(e) {
+  try {
+    await apiFetch('/api/auth/password/forgot', { method: 'POST', body: { email: e } });
+    S.rs = { e, code: '', exp: Date.now() + 6e5, n: 0 };
+    toast(t('codesent'), 'ok', true);
+    openReset();
+  } catch (err) {
+    const m =
+      err.code === 'EMAIL_NOT_FOUND' || err.status === 404
+        ? t('emailnotfound')
+        : err.message || 'Error';
+    toast(m, 'err', true);
+    throw err;
+  }
+}
+export async function apiReset(v) {
+  try {
+    await apiFetch('/api/auth/password/reset', {
+      method: 'POST',
+      body: { email: S.rs.e, code: v.c.trim(), newPassword: v.np },
+    });
+    S.rs = null;
+    S.note = t('pwdone');
+    toast(t('pwdone'), 'ok', true);
+    draw();
+  } catch (err) {
+    toast(err.message || 'Error', 'err', true);
+    throw err;
+  }
+}
+export async function apiChangePw(v) {
+  try {
+    await apiFetch('/api/auth/password/change', {
+      method: 'POST',
+      body: { currentPassword: v.cur, newPassword: v.np },
+    });
+    toast(t('pwdone'), 'ok', true);
+  } catch (err) {
+    toast(err.message || 'Error', 'err', true);
+    throw err;
+  }
+}
+export const apiLogout = () => {
+  setTokens('', '');
+  clearApiData();
+  S.apiErr = '';
+};

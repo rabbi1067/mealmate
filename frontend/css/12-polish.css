@@ -1,0 +1,287 @@
+/* MealMate — empty states + mobile header/layout polish.
+   Cascade layer 12 (last): intentionally overrides earlier layers on
+   small screens only; desktop layout is unchanged. Do not reorder. */
+
+/* ---- professional empty states ---- */
+.esx {
+  text-align: center;
+  padding: 44px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.esx-i {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--g);
+  color: var(--gt);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+.esx-i svg.i {
+  width: 26px;
+  height: 26px;
+}
+.esx h3 {
+  font-size: 19px;
+}
+.esx p {
+  margin: 0;
+  color: var(--mu);
+  max-width: 420px;
+}
+.esx .btn {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 11px 20px;
+}
+
+/* ---- header: title never overlaps logo/controls ---- */
+.hd > * {
+  min-width: 0;
+}
+.ht h1 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ht .mu {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- mobile (<=900px): compact top bar, stacked month controls ---- */
+@media (max-width: 900px) {
+  main {
+    padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+  .hd {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .logoimg.mhicon {
+    grid-column: 1;
+    grid-row: 1;
+    flex: none;
+  }
+  .ht {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .ht h1 {
+    font-size: 21px;
+    line-height: 1.15;
+  }
+  .hd .hr {
+    grid-column: 3;
+    grid-row: 1;
+    order: unset;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .hd .hr .ib,
+  .hd .bell {
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+    padding: 0;
+    flex: none;
+  }
+  .hd .hr .ib .w {
+    display: none;
+  }
+  .hd .hr .ib .n {
+    display: inline;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .hd .av {
+    width: 42px;
+    height: 42px;
+    flex: none;
+  }
+  .hf {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    order: unset;
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 10px;
+    width: 100%;
+  }
+  .hf select {
+    width: 100%;
+    min-height: 46px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+  /* profile + bell panels: full-width sheets under the top bar */
+  .am,
+  .np {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: calc(74px + env(safe-area-inset-top, 0px));
+    width: auto;
+    max-height: calc(100dvh - 170px);
+    overflow: auto;
+    z-index: 70;
+  }
+  /* KPI 2-col, comfortable cards */
+  .kg,
+  .kg6 {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+  .card {
+    padding: 18px;
+    border-radius: 18px;
+  }
+  .c {
+    padding: 16px;
+  }
+  .c b {
+    font-size: 26px;
+  }
+  /* toolbars stack cleanly; search full width */
+  .tb2 {
+    gap: 10px;
+  }
+  .tb2 .sr {
+    flex: 1 1 100%;
+    min-width: 0;
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .tb2 .btn,
+  .tabs .tab {
+    min-height: 44px;
+  }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  /* bottom nav: full width, safe area, real touch targets */
+  aside {
+    width: 100%;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    z-index: 65;
+  }
+  aside .nv {
+    min-height: 56px;
+    justify-content: center;
+  }
+  .mm {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    z-index: 66;
+  }
+  /* modal = bottom sheet */
+  .ov {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .md {
+    width: 100%;
+    max-width: none;
+    border-radius: 22px 22px 0 0;
+    max-height: 94dvh;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  .mlo {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .ml {
+    border-radius: 22px 22px 0 0;
+    max-height: 94dvh;
+  }
+  /* toasts above bottom nav */
+  .tstk {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .esx {
+    padding: 36px 18px;
+  }
+  .devfoot {
+    font-size: 12px;
+    text-align: center;
+    padding-bottom: 8px;
+  }
+  .auth {
+    margin: 4vh auto;
+    padding: 0 14px;
+  }
+}
+
+/* ---- small phones (<=430px): 360/390 audit ---- */
+@media (max-width: 430px) {
+  main {
+    padding: 14px 12px calc(94px + env(safe-area-inset-bottom, 0px));
+  }
+  .ht h1 {
+    font-size: 19px;
+  }
+  .hd .hr .ib,
+  .hd .bell,
+  .hd .av {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+  .kg,
+  .kg6 {
+    gap: 10px;
+  }
+  .c b {
+    font-size: 23px;
+  }
+  .card {
+    padding: 16px;
+  }
+  .btn {
+    min-height: 44px;
+  }
+  .esx h3 {
+    font-size: 18px;
+  }
+}
+
+/* ---- touch targets >=40px on touch screens (audit fix) ---- */
+@media (max-width: 900px) {
+  .tx {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .eye {
+    width: 42px;
+    height: 42px;
+  }
+  .fc {
+    min-height: 40px;
+  }
+  .lk {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+  .ib2 {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

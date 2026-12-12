@@ -1,0 +1,182 @@
+// Bazar page: member bazar + boro bazar lists and editors.
+import { apiMutate } from '../api/bootstrap.js';
+import { av, ico } from '../components/icons.js';
+import { emptyState, kpi, srch } from '../components/layout.js';
+import { toast } from '../components/toast.js';
+import { CUR, TODAY } from '../core/calendar.js';
+import { fd, fdl, fmtTm, fx, mf } from '../core/format.js';
+import { draw } from '../core/render.js';
+import { esc, sum } from '../core/utils.js';
+import { log, rl } from '../domain/activity.js';
+import { calc } from '../domain/calc.js';
+import { lockBanner, locked } from '../domain/month-state.js';
+import { notify } from '../domain/notifications.js';
+import { bn, t } from '../i18n/i18n.js';
+import { bdateList } from './bazar-dates.js';
+import { slipsList } from './slips.js';
+import { BDATE, BIG, BZ, S, SLIPS, big, bz, cu, ids, isAdm, roster, uf, uname } from '../state/store.js';
+
+export const dateField = (x, mx) => ({ k: 'd', t: 'dmy', v: x ? x.d : mx, mx }),
+  pdate = (v, mx) => {
+    const d = +v;
+    return Number.isInteger(d) && d >= 1 && d <= mx ? d : 0;
+  };
+
+export function bazarV() {
+  const m = S.month,
+    c = calc(m);
+  return `${lockBanner(m)}<div class="kg">${kpi('g', t('mbazar'), fx(c.bs, 0), 'cart', `${bn(bz(m).length)} ${t('entries')}`)}${kpi('p', t('bigb'), fx(c.bg, 0), 'cart', `${t('pp')}: ${fx(c.rows.length ? c.bg / c.rows.length : 0, 0)}`)}${kpi('l', t('tcost'), fx(c.cost, 0), 'chart')}</div><div class="tb2">${srch()}</div><div class="tabs"><button class="tab ${S.btab === 'list' ? 'on' : ''}" data-a="btab" data-v="list">${t('tbazar')}</button><button class="tab ${S.btab === 'slips' ? 'on' : ''}" data-a="btab" data-v="slips">${t('slips')} <span class="tn">${bn(SLIPS.filter((x) => x.m === m && !x.del).length)}</span></button><button class="tab ${S.btab === 'dates' ? 'on' : ''}" data-a="btab" data-v="dates">${t('tbdate')} <span class="tn">${bn(BDATE.filter((x) => x.m === m && !x.del).length)}</span></button><span class="spc2"></span>${S.btab === 'dates' ? (isAdm() ? `<button class="btn s" data-a="bdadd">${t('addbdate')}</button>` : `<span class="ch l">${t('rview')}</span>`) : m === CUR ? `<button class="btn s" data-a="slipadd">+ ${t('slipup')}</button>` : ''}</div><div id="lv">${bazarBody()}</div>`;
+}
+
+export const bazarBody = () =>
+  S.btab === 'slips' ? slipsList() : S.btab === 'dates' ? bdateList() : bazarList();
+
+export function bazarList() {
+  const m = S.month,
+    q = (S.q.bazar || '').toLowerCase();
+  if (!q && !bz(m).length && !big(m).length)
+    return emptyState(
+      'cart',
+      t('esBazarT'),
+      roster(m).length ? t('esBazarM') : isAdm() ? t('esMealM') : t('esMealMember'),
+      roster(m).length
+        ? `<button class="btn" data-a="badd" data-u="${S.user}">${t('addb')}</button>`
+        : isAdm()
+          ? `<button class="btn" data-a="nav" data-p="users">${t('esOpenUsers')}</button>`
+          : '',
+    );
+  const me = cu(),
+    run = m === CUR,
+    dtc = (x) =>
+      `<td data-l="${t('dt')}" style="white-space:nowrap">${fdl(m, x.d)}<div class="mu sm">${fmtTm(x.ts)}${x.ut ? ' · ' + t('edited') : ''}</div></td>`;
+  const boxes = roster(m)
+    .map((u) => {
+      const E = bz(m)
+          .filter((x) => x.u === u.id)
+          .sort((a, b) => b.d - a.d || b.ts - a.ts),
+        F = E.filter(
+          (x) => !q || `${u.n} ${x.note} ${x.a} ${fd(m, x.d)}`.toLowerCase().includes(q),
+        );
+      if (q && !F.length) return '';
+      const can = run && (isAdm() || u.id === me.id) && u.s === 'active';
+      const rows =
+        F.map((x) => {
+          const ok = (isAdm() || x.u === me.id) && !locked(m);
+          return `<tr>${dtc(x)}<td style="text-align:left;white-space:normal">${esc(x.note || '—')}</td><td>${fx(x.a, 0)}</td><td style="white-space:nowrap">${ok ? ico('bedit', x.id, t('edit'), '✎') + ' ' + ico('bdel', x.id, t('delete'), '✕') : ''}</td></tr>`;
+        }).join('') || `<tr><td colspan="4" class="es">${t('noentries')}</td></tr>`;
+      return `<div class="card"><div class="bh">${av(u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(u.n)}</b><div class="mu sm">${bn(E.length)} ${t('entries')} · ${t('tot')} ${fx(sum(E.map((x) => x.a)), 0)}</div></div>${can ? `<button class="btn s" data-a="badd" data-u="${u.id}">${t('addb')}</button>` : ''}</div><div class="tw cp" style="margin-top:14px"><table><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    })
+    .join('');
+  const B = big(m)
+    .filter((x) => !q || `${x.p} ${x.a}`.toLowerCase().includes(q))
+    .sort((a, b) => b.d - a.d || b.ts - a.ts);
+  const br =
+    B.map(
+      (x) =>
+        `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td style="white-space:nowrap">${isAdm() && !locked(m) ? ico('gedit', x.id, t('edit'), '✎') + ' ' + ico('gdel', x.id, t('delete'), '✕') : ''}</td></tr>`,
+    ).join('') || `<tr><td colspan="5" class="es">${t('noentries')}</td></tr>`;
+  const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
+  return `${boro}<div class="mas mas2">${boxes}</div>`;
+}
+
+export function openBz(id, uid) {
+  const m = S.month,
+    x = id ? BZ.find((b) => b.id === id) : null;
+  if (x && !isAdm() && x.u !== S.user) return toast(t('deny'));
+  if (!x && m !== CUR) return toast(t('onlycur'));
+  if (locked(m)) return toast(t('closedmsg'));
+  S.modal = {
+    dm: 1,
+    title: x ? t('edit') : t('addb').slice(2),
+    msg: x
+      ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
+      : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
+    f: [
+      {
+        k: 'u',
+        l: t('mem'),
+        t: 'select',
+        v: x ? x.u : uid,
+        ro: !x || !isAdm(),
+        o: roster(m)
+          .filter((r) => r.s === 'active')
+          .map((r) => [r.id, r.n]),
+      },
+      { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },
+      { k: 'n', l: t('note'), v: x ? x.note : '' },
+    ],
+    focus: 'a',
+    fn: (v) => {
+      const a = +v.a,
+        nt = v.n.trim(),
+        sm = (dd, aa, nn) => `${fd(m, dd)} · ${aa} · ${nn || '—'}`;
+      if (x && !isAdm() && x.u !== S.user) return t('deny');
+      const ou = isAdm() ? +v.u : x ? x.u : S.user;
+      if (!uf(ou)) return t('deny');
+      if (!(a >= 1 && a <= 1e5)) return t('badamt');
+      if (nt.length > 60 || /[<>]/.test(nt)) return t('badch');
+      if (!rl()) return t('rl');
+      if (x) {
+        const bf = sm(x.d, x.a, x.note);
+        Object.assign(x, { u: ou, a, note: nt, ut: Date.now() });
+        log('Bazar edit', `${uname(x.u)} · ${fd(m, x.d)}`, null, bf, sm(x.d, a, nt));
+        if (x.u !== S.user)
+          notify(x.u, 'info', 'nBaz', 'nBazEM', { d: [m, x.d], a, w: cu().n }, 'bazar', m);
+      } else {
+        BZ.push({ id: ++ids.uid, u: ou, m, d: TODAY, a, note: nt, ts: Date.now() });
+        log('Bazar add', `${uname(ou)} · ${fd(m, TODAY)}`, null, '—', sm(TODAY, a, nt));
+      }
+      apiMutate(x ? '/api/bazar/' + x.id : '/api/bazar', {
+        method: x ? 'PUT' : 'POST',
+        body: { userId: ou, month: m, day: x ? x.d : TODAY, amount: a, note: nt },
+      });
+      toast(t('saved'));
+    },
+  };
+  draw();
+}
+
+export function openBig(id) {
+  if (!isAdm()) return toast(t('deny'));
+  const m = S.month,
+    x = id ? BIG.find((b) => b.id === id) : null;
+  if (!x && m !== CUR) return toast(t('onlycur'));
+  if (locked(m)) return toast(t('closedmsg'));
+  S.modal = {
+    dm: 1,
+    title: x ? t('edit') : t('addbig').slice(2),
+    msg: x
+      ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
+      : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
+    f: [
+      { k: 'p', l: t('product'), v: x ? x.p : '' },
+      { k: 'q', l: t('qty'), t: 'number', v: x ? x.q : '', s: '.5' },
+      { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },
+    ],
+    focus: 'p',
+    fn: (v) => {
+      if (!isAdm()) return t('deny');
+      const a = +v.a,
+        q = v.q === '' ? 0 : +v.q,
+        p = v.p.trim(),
+        sm = (dd, pp, qq, aa) => `${fd(m, dd)} · ${pp} · ${qq} kg · ${aa}`;
+      if (p.length < 2 || /[<>]/.test(p)) return t('badch');
+      if (!(a >= 1 && a <= 1e6) || q < 0 || q > 1000) return t('badamt');
+      if (!rl()) return t('rl');
+      if (x) {
+        const bf = sm(x.d, x.p, x.q, x.a);
+        Object.assign(x, { p, q, a, ut: Date.now() });
+        log('Boro Bazar edit', `${p} · ${fd(m, x.d)}`, null, bf, sm(x.d, p, q, a));
+      } else {
+        BIG.push({ id: ++ids.uid, m, p, q, a, d: TODAY, ts: Date.now() });
+        log('Boro Bazar add', `${p} · ${fd(m, TODAY)}`, null, '—', sm(TODAY, p, q, a));
+      }
+      apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
+        method: x ? 'PUT' : 'POST',
+        body: { month: m, product: p, qty: q, amount: a, day: x ? x.d : TODAY },
+      });
+      toast(t('saved'));
+    },
+  };
+  draw();
+}

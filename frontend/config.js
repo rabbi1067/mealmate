@@ -1,9 +1,7 @@
 // MealMate frontend configuration.
 //
-// The backend API base is REQUIRED. Set it to your Render backend URL
-// (origin only, no /api suffix), for example:
-//
-//   window.MEALMATE_API_BASE = 'https://mealmate-api.onrender.com';
+// The backend API base is REQUIRED (origin only, no /api suffix).
+// Production backend (Render): https://mealmate-lftz.onrender.com
 //
 // Then redeploy this frontend on Vercel. Login, data and every mutation go
 // through the backend API (Render + Supabase PostgreSQL); the app contains

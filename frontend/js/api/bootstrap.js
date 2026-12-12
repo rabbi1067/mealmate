@@ -1,0 +1,505 @@
+// Bootstrap: GET /api/bootstrap?month=YYYY-MM mapped to internal shapes.
+// Server-truth only — an empty/absent collection means EMPTY, never a
+// local fallback. Every mutation re-bootstraps so the UI shows server truth.
+import { apiFetch } from './client.js';
+import { toast } from '../components/toast.js';
+import { draw } from '../core/render.js';
+import {
+  BDATE,
+  BIG,
+  BZ,
+  CFG,
+  LOG,
+  MEALS,
+  NOTE,
+  PAID,
+  PAYS,
+  RM,
+  S,
+  SLIPS,
+  SRV,
+  U,
+  WIFI,
+  ids,
+} from '../state/store.js';
+
+/* Notifications cleared in the bell stay cleared for the session even
+   though the server payload still carries them (no clear endpoint). */
+const _clearedNotes = new Set();
+
+/* Wipe every collection so the UI can never show stale data.
+   Collections are declared further down; this only runs after they exist. */
+export function clearApiData() {
+  clearBootstrapCache();
+  _clearedNotes.clear();
+  U.length = 0;
+  Object.keys(MEALS).forEach((k) => delete MEALS[k]);
+  Object.keys(PAID).forEach((k) => delete PAID[k]);
+  PAYS.length = 0;
+  BZ.length = 0;
+  BIG.length = 0;
+  LOG.length = 0;
+  BDATE.length = 0;
+  SLIPS.length = 0;
+  WIFI.length = 0;
+  RM.items.length = 0;
+  RM.paid = {};
+  NOTE.length = 0;
+  CFG.budget = 0;
+  CFG.bazarMail = false;
+  CFG.closeDay = 1;
+  Object.assign(SRV, {
+    month: '',
+    dashboard: null,
+    analytics: null,
+    settlement: null,
+    probed: SRV.probed,
+    hasEndpoints: SRV.hasEndpoints,
+  });
+}
+
+/* ---- backend shape -> internal UI shape mapping ---- */
+const _ts = (v) =>
+  v == null ? Date.now() : typeof v === 'number' ? v : Date.parse(v) || Date.now();
+const _role = (r) =>
+  /super/i.test(r || '') ? 'super' : /manager/i.test(r || '') ? 'manager' : 'member';
+/* Malformed-payload guards: a bad row/field from the API must degrade to
+   empty/zero, never crash a render (blank page). */
+const _obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const _arr = (v) => (Array.isArray(v) ? v.filter(_obj) : []);
+const _str = (v) => (v == null ? '' : String(v));
+const _day = (v) => Math.min(31, Math.max(1, Math.round(+v) || 1));
+const _numMap = (v) => {
+  const o = {};
+  if (_obj(v))
+    Object.keys(v).forEach((k) => {
+      const n = +v[k];
+      if (isFinite(n)) o[k] = n;
+    });
+  return o;
+};
+const _meals = (v) => {
+  const o = {};
+  if (_obj(v))
+    Object.keys(v).forEach((k) => {
+      if (Array.isArray(v[k])) o[k] = v[k].map((x) => (isFinite(+x) ? +x : 0));
+    });
+  return o;
+};
+const _mapUser = (u) => ({
+  id: u.id,
+  n: _str(u.name || u.n),
+  e: _str(u.email || u.e),
+  ph: _str(u.phone || u.ph),
+  ad: _str(u.address || u.ad),
+  r: _role(u.role || u.r),
+  s: String(u.status || u.s || 'active').toLowerCase(),
+  ms: u.mealSheetEnabled !== undefined ? !!u.mealSheetEnabled : u.ms !== undefined ? !!u.ms : false,
+  pic: _str(u.pic || u.photo),
+  pw: '',
+});
+const _mod = (m) => {
+  m = String(m || '').toLowerCase();
+  return m.includes('meal sheet') || m.includes('user')
+    ? 'aUser'
+    : m.includes('email reminder') ||
+        m.includes('budget') ||
+        m.includes('close') ||
+        m.includes('setting')
+      ? 'aSys'
+      : m.includes('meal')
+        ? 'aMeal'
+        : m.includes('bazar') || m.includes('slip')
+          ? 'aBaz'
+          : m.includes('room')
+            ? 'aRoom'
+            : m.includes('wifi')
+              ? 'aWifi'
+              : m.includes('pay') || m.includes('settle') || m.includes('statement')
+                ? 'aPay'
+                : m.includes('login') ||
+                    m.includes('logout') ||
+                    m.includes('register') ||
+                    m.includes('auth')
+                  ? 'aLog'
+                  : m.includes('sys') || m.includes('close') || m.includes('budget')
+                    ? 'aSys'
+                    : 'aUser';
+};
+function _roomItem(x, m) {
+  let ids = [],
+    cu = {},
+    split = x.split || 'equal';
+  const P = x.participants;
+  if (Array.isArray(P))
+    P.forEach((p) => {
+      if (p && typeof p === 'object') {
+        const id = p.userId != null ? p.userId : p.id;
+        ids.push(id);
+        const amt = p.amount != null ? p.amount : p.share;
+        if (amt != null) {
+          cu[id] = +amt || 0;
+          split = 'custom';
+        }
+      } else ids.push(p);
+    });
+  else if (P && typeof P === 'object') {
+    Object.keys(P).forEach((k) => {
+      ids.push(+k);
+      cu[k] = +P[k] || 0;
+    });
+    split = 'custom';
+  }
+  if (x.shares && typeof x.shares === 'object') {
+    cu = {};
+    Object.keys(x.shares).forEach((k) => (cu[k] = +x.shares[k] || 0));
+    split = 'custom';
+    if (!ids.length) ids = Object.keys(cu).map(Number);
+  }
+  return {
+    id: x.id,
+    m: x.month || m,
+    type: String(x.type || 'other').toLowerCase(),
+    name: _str(x.name),
+    amt: +x.amount || 0,
+    split,
+    ids,
+    cu,
+    auto: !!x.auto,
+    note: _str(x.note),
+    ts: _ts(x.ts),
+    u: x.userId || x.u || 0,
+  };
+}
+export function applyBootstrap(d) {
+  if (!_obj(d)) return;
+  const m = /^\d{4}-\d{2}$/.test(d.month || '') ? d.month : S.month;
+  const slice = (arr, items) => {
+    for (let i = arr.length - 1; i >= 0; i--) if (arr[i].m === m) arr.splice(i, 1);
+    arr.push(...items);
+  };
+  /* Server-truth only: an empty or absent collection means EMPTY.
+   Nothing here falls back to local or sample data. */
+  U.length = 0;
+  U.push(..._arr(d.users).map(_mapUser));
+  if (_obj(d.currentUser)) {
+    const c = _mapUser(d.currentUser);
+    if (!U.some((u) => u.id === c.id)) U.push(c);
+    S.user = c.id;
+  }
+  const _mm = _meals(d.meals);
+  if (Object.keys(_mm).length) MEALS[m] = _mm;
+  else delete MEALS[m];
+  PAID[m] = _numMap(d.paid);
+  slice(
+    PAYS,
+    _arr(d.payments).map((p) => ({
+      id: p.id,
+      m: p.month || m,
+      u: p.userId,
+      amt: +p.amount || 0,
+      note: _str(p.note),
+      ts: _ts(p.ts),
+      by: p.by,
+    })),
+  );
+  slice(
+    BZ,
+    _arr(d.bazar).map((x) => ({
+      id: x.id,
+      u: x.userId,
+      m: x.month || m,
+      d: _day(x.day),
+      a: +x.amount || 0,
+      note: _str(x.note),
+      ts: _ts(x.ts),
+    })),
+  );
+  slice(
+    BIG,
+    _arr(d.boroBazar).map((x) => ({
+      id: x.id,
+      m: x.month || m,
+      p: _str(x.product),
+      q: +(x.qty != null ? x.qty : x.quantity) || 0,
+      a: +x.amount || 0,
+      d: _day(x.day),
+      ts: _ts(x.ts),
+    })),
+  );
+  slice(
+    BDATE,
+    _arr(d.bazarDates).map((x) => ({
+      id: x.id,
+      u: x.userId,
+      m: x.month || m,
+      from: _day(x.from != null ? x.from : x.fromDay),
+      to: _day(x.to != null ? x.to : x.toDay),
+      note: _str(x.note),
+      ts: _ts(x.ts),
+    })),
+  );
+  slice(
+    SLIPS,
+    _arr(d.slips).map((x) => ({
+      id: x.id,
+      u: x.userId,
+      m: x.month || m,
+      title: _str(x.title),
+      img: _str(x.img || x.imageData),
+      ts: _ts(x.ts || x.createdAt),
+    })),
+  );
+  SRV.month = m;
+  SRV.dashboard = _obj(d.dashboard) ? d.dashboard : null;
+  SRV.analytics = _obj(d.analytics) ? d.analytics : null;
+  SRV.settlement = _obj(d.settlement) ? d.settlement : null;
+  {
+    WIFI.length = 0;
+    WIFI.push(
+      ..._arr(d.wifi).map((w) => ({
+        id: w.id,
+        ssid: _str(w.ssid),
+        sec: /nopass|open/i.test(w.sec || w.security || '')
+          ? 'nopass'
+          : /wep/i.test(w.sec || w.security || '')
+            ? 'WEP'
+            : 'WPA',
+        pw: _str(w.pw || w.password),
+        hidden: !!w.hidden,
+        qr: _str(w.qrPayload),
+        u: w.userId || w.u || 0,
+        ts: _ts(w.ts),
+      })),
+    );
+  }
+  slice(
+    RM.items,
+    _arr(_obj(d.room) ? d.room.items : []).map((x) => _roomItem(x, m)),
+  );
+  RM.paid[m] = _numMap(_obj(d.room) ? d.room.paid : null);
+  {
+    NOTE.length = 0;
+    NOTE.push(
+      ..._arr(d.notifications)
+        .filter((n) => !_clearedNotes.has(n.id))
+        .map((n) => {
+        const ty =
+          { success: 'ok', ok: 'ok', error: 'error', warning: 'warn', warn: 'warn', info: 'info' }[
+            String(n.type || '').toLowerCase()
+          ] || 'info';
+        const ttl = _str(n.title || n.tk) || 'notif',
+          body = _str(n.body || n.message || n.text);
+        const pgMap = {
+          dashboard: 'dash',
+          dash: 'dash',
+          meals: 'meals',
+          meal: 'meals',
+          'meal-sheet': 'meals',
+          bazar: 'bazar',
+          users: 'users',
+          user: 'users',
+          log: 'log',
+          activity: 'log',
+          wifi: 'wifi',
+          room: 'room',
+          settlement: 'stmt',
+          stmt: 'stmt',
+          analytics: 'charts',
+          charts: 'charts',
+        };
+        let pg = pgMap[String(n.page || n.pg || '').toLowerCase()] || null;
+        if (!pg) {
+          const hay = (ttl + ' ' + body + ' ' + (n.kind || n.category || '')).toLowerCase();
+          pg = /regist|approval|pending|new user/.test(hay)
+            ? 'users'
+            : /bazar/.test(hay)
+              ? 'bazar'
+              : /meal/.test(hay)
+                ? 'meals'
+                : /wifi/.test(hay)
+                  ? 'wifi'
+                  : /room/.test(hay)
+                    ? 'room'
+                    : null;
+        }
+        return {
+          id: n.id,
+          uid: S.user,
+          type: ty,
+          tk: ttl,
+          mk: '',
+          p: {},
+          pg,
+          mkey: n.month || n.mkey || null,
+          raw: body,
+          ts: _ts(n.ts || n.createdAt),
+          read: !!(n.read != null ? n.read : n.isRead),
+        };
+      }),
+    );
+  }
+  {
+    LOG.length = 0;
+    LOG.push(
+      ..._arr(d.activityLogs).map((l) => {
+        const md = _mod(l.module || l.action);
+        return {
+          id: l.id,
+          t: new Date(_ts(l.ts || l.createdAt)),
+          w: _str(l.actor || l.actorName) || '—',
+          r: l.role || l.actorRole ? _role(l.role || l.actorRole) : '—',
+          ip: _str(l.ip) || '—',
+          dev: _str(l.device) || '—',
+          m: md,
+          pg: {
+            aLog: 'dash',
+            aMeal: 'meals',
+            aBaz: 'bazar',
+            aPay: 'meals',
+            aUser: 'users',
+            aWifi: 'wifi',
+            aRoom: 'room',
+            aSys: 'dash',
+          }[md],
+          mk: /^\d{4}-\d{2}$/.test(l.month || '') ? l.month : m,
+          rs: _str(l.reason),
+          a: _str(l.action),
+          tg: _str(l.target) || '—',
+          b: l.before == null ? '—' : String(l.before),
+          af: l.after == null ? '—' : String(l.after),
+        };
+      }),
+    );
+  }
+  const _set = _obj(d.settings) ? d.settings : {};
+  CFG.bazarMail = !!_set.emailReminders;
+  CFG.budget = isFinite(+_set.budget) ? +_set.budget : 0;
+  CFG.closeDay = Math.min(28, Math.max(1, Math.round(+_set.closeDay) || 1));
+  ids.uid = Math.max(
+    ids.uid,
+    0,
+    ...U.map((u) => +u.id || 0),
+    ...BZ.map((x) => +x.id || 0),
+    ...BIG.map((x) => +x.id || 0),
+  );
+  ids.pay = Math.max(ids.pay, 0, ...PAYS.map((x) => +x.id || 0));
+  ids.slip = Math.max(ids.slip, 0, ...SLIPS.map((x) => +x.id || 0));
+  ids.wifi = Math.max(ids.wifi, 0, ...WIFI.map((x) => +x.id || 0));
+  ids.room = Math.max(ids.room, 0, ...RM.items.map((x) => +x.id || 0));
+  ids.bdate = Math.max(ids.bdate, 0, ...BDATE.map((x) => +x.id || 0));
+  ids.note = Math.max(ids.note, 0, ...NOTE.map((x) => +x.id || 0));
+  ids.log = Math.max(ids.log, 0, ...LOG.map((x) => +x.id || 0));
+}
+
+const _bootP = {};
+/* In-memory bootstrap cache per month: page navigation reuses it (no
+   refetch, no skeleton); only a month change to an uncached month or a
+   mutation (force) hits the network. Entries are timestamped so
+   navigation can stale-while-revalidate (see app/navigation.js), and a
+   mutation prunes every OTHER month: users/wifi/settings/logs are
+   global, so another month's cached payload would otherwise go stale. */
+const _bootCache = new Map(); // month -> { d, t }
+export const hasBootstrap = (month) => _bootCache.has(month || S.month);
+export const bootstrapAge = (month) => {
+  const e = _bootCache.get(month || S.month);
+  return e ? Date.now() - e.t : Infinity;
+};
+export function clearBootstrapCache() {
+  _bootCache.clear();
+}
+export function invalidateBootstrap(month) {
+  _bootCache.delete(month || S.month);
+}
+function _pruneOtherMonths(keep) {
+  [..._bootCache.keys()].forEach((k) => {
+    if (k !== keep) _bootCache.delete(k);
+  });
+}
+export function suppressNotifications(ids) {
+  ids.forEach((id) => _clearedNotes.add(id));
+}
+export function refreshBootstrap(month, force, opts = {}) {
+  const m = month || S.month;
+  if (!force && _bootCache.has(m)) {
+    const e = _bootCache.get(m);
+    if (opts.apply !== false) {
+      applyBootstrap(e.d);
+      S.apiErr = '';
+    }
+    return Promise.resolve(e.d);
+  }
+  if (!force && _bootP[m]) return _bootP[m];
+  const p = (async () => {
+    let d;
+    try {
+      d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m));
+      if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users)))
+        throw new Error(
+          S.lang === 'bn' ? 'সার্ভার থেকে ভুল তথ্য এসেছে। আবার চেষ্টা করুন।' : 'Invalid server response. Please try again.',
+        );
+    } catch (e) {
+      /* Drop any stale entry so Retry/navigation really refetches
+         instead of re-applying old data and hiding the error. */
+      _bootCache.delete(m);
+      S.apiErr = e.message || 'Error';
+      throw e;
+    }
+    _bootCache.set(m, { d, t: Date.now() });
+    if (opts.apply !== false) {
+      applyBootstrap(d);
+      S.apiErr = '';
+    }
+    /* Optional server summaries: probe in the background, never blocking
+       login/navigation (404s ignored). Redraw once if values arrive. */
+    if (!SRV.dashboard && !SRV.analytics && !SRV.settlement && (SRV.hasEndpoints || !SRV.probed)) {
+      SRV.probed = true;
+      const q = '?month=' + encodeURIComponent(m),
+        keys = ['dashboard', 'analytics', 'settlement'];
+      Promise.allSettled(keys.map((k) => apiFetch('/api/' + k + q))).then((rs) => {
+        let any = false;
+        rs.forEach((r, i) => {
+          if (r.status === 'fulfilled' && r.value && typeof r.value === 'object') {
+            SRV[keys[i]] = r.value[keys[i]] || r.value;
+            any = true;
+          }
+        });
+        if (any) {
+          SRV.hasEndpoints = true;
+          SRV.month = m;
+          if (S.user && S.month === m) draw();
+        }
+      });
+    }
+    return d;
+  })();
+  _bootP[m] = p;
+  const _clr = () => {
+    if (_bootP[m] === p) delete _bootP[m];
+  };
+  p.then(_clr, _clr);
+  return p;
+}
+
+/* Fire a mutation, then force re-bootstrap of the current month so the
+   UI immediately shows server truth (never stale); on error show the
+   server message and re-bootstrap to revert the optimistic change.
+   Other cached months are pruned: global data (users, wifi, settings,
+   notifications, logs) changed too. */
+export function apiMutate(path, opts) {
+  return (async () => {
+    try {
+      await apiFetch(path, opts);
+      await refreshBootstrap(S.month, true);
+    } catch (e) {
+      toast(e.message || 'Error', 'err', true);
+      try {
+        await refreshBootstrap(S.month, true);
+      } catch (e2) {
+        S.apiErr = e2.message || e.message || 'Error';
+      }
+    }
+    _pruneOtherMonths(S.month);
+    if (S.user) draw();
+  })();
+}

@@ -1,0 +1,98 @@
+/* MealMate — Final responsive polish: dvh, iOS 16px inputs, touch targets, dev footer.
+   Cascade layer 11: stylesheets load in numeric order (see
+   index.html); later layers intentionally override earlier ones.
+   Do not reorder or merge without checking the cascade. */
+/* responsive polish: dvh units, iOS input zoom, touch targets */
+body {
+  overflow-x: clip;
+}
+.app {
+  min-height: 100dvh;
+}
+.md {
+  max-height: 90dvh;
+}
+.ml {
+  max-height: calc(100dvh - 32px);
+}
+@media (max-width: 600px) {
+  .md {
+    max-height: 94dvh;
+  }
+  .ml {
+    max-height: 94dvh;
+  }
+}
+@media (max-width: 700px) {
+  input,
+  select,
+  textarea,
+  .in {
+    font-size: 16px;
+  }
+  .ib2 {
+    width: 40px;
+    height: 40px;
+  }
+  .thi .ib2 {
+    width: 40px;
+    height: 40px;
+  }
+  .btn.s {
+    min-height: 40px;
+  }
+  .sw {
+    width: 56px;
+    height: 40px;
+  }
+  .sw i {
+    top: 5px;
+    width: 28px;
+    height: 28px;
+  }
+  .sw.on i {
+    left: 24px;
+  }
+}
+@media (max-width: 900px) {
+  aside {
+    width: 100%;
+  }
+  .tstk {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 700px) {
+  .paper:not(.pdf) .pk {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .md {
+    border-radius: 20px 20px 0 0;
+  }
+  h1 {
+    font-size: 23px;
+  }
+}
+.devfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 44px;
+  padding: 18px 8px 4px;
+  border-top: 1px solid var(--ln, #e8e1d5);
+  color: var(--mu, #5b6b5f);
+  font-size: 12.5px;
+}
+.devfoot a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.devfoot a:hover {
+  color: #e8694d;
+  text-decoration: underline;
+}
