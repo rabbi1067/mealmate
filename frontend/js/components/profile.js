@@ -5,11 +5,11 @@ import { pwOk } from '../core/password.js';
 import { draw } from '../core/render.js';
 import { esc, g } from '../core/utils.js';
 import { t } from '../i18n/i18n.js';
-import { S, cu } from '../state/store.js';
+import { S, cu, uf } from '../state/store.js';
 
-export const avBig = () => {
-  const u = cu(),
-    m = S.modal,
+export const avBig = (target) => {
+  const m = S.modal,
+    u = target || (m && m.uid ? uf(m.uid) : null) || cu(),
     pic = m && m.pic !== undefined ? m.pic : u.pic;
   return av({ n: u.n, pic }, 'xl');
 };
@@ -41,6 +41,7 @@ export function setPic(f) {
       );
       S.modal.pic = c.toDataURL('image/jpeg', 0.85);
       g('ppv').innerHTML = avBig();
+      if (g('premb')) g('premb').disabled = false;
       pe('');
     };
     im.onerror = () => pe(t('picbad'));
@@ -49,9 +50,11 @@ export function setPic(f) {
   r.readAsDataURL(f);
 }
 
-export function profPre() {
-  const u = cu();
-  return `<div class="pfh"><div id="ppv">${avBig()}</div><div class="pfi"><div class="serif" style="font-size:21px;line-height:1.2">${esc(u.n)}</div><div style="margin:6px 0"><span class="ch l">${t(u.r)}</span></div><div class="mu sm" style="word-break:break-all">${esc(u.e)}</div><div class="pa" style="margin-top:12px"><button type="button" class="btn g s" data-a="pick">${t('uphoto')}</button><button type="button" class="btn g s" data-a="prem">${t('rphoto')}</button></div><div class="mu sm" style="margin-top:8px">${t('phint')}</div><input id="pf" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>`;
+export function profPre(target) {
+  const u = target || cu(),
+    self = u.id === S.user,
+    hasPic = !!(S.modal && S.modal.pic !== undefined ? S.modal.pic : u.pic);
+  return `<div class="pfh"><div id="ppv">${avBig(u)}</div><div class="pfi"><div class="serif" style="font-size:21px;line-height:1.2">${esc(u.n)}</div><div style="margin:6px 0"><span class="ch l">${t(u.r)}</span></div><div class="mu sm" style="word-break:break-all">${esc(u.e)}</div><div class="pa" style="margin-top:12px;flex-direction:column;align-items:flex-start;gap:8px">${self ? `<button type="button" class="btn g s" data-a="pick">${t('uphoto')}</button>` : ''}<button type="button" id="premb" class="btn g s" style="color:var(--bd)" data-a="prem" ${hasPic ? '' : 'disabled'}>${t('rphoto')}</button></div><div class="mu sm" style="margin-top:8px">${self ? t('phint') : ''}</div><input id="pf" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>`;
 }
 
 export const acMenu = () => {

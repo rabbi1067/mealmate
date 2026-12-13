@@ -43,7 +43,9 @@ public final class Dtos {
             @Size(max = 30) String phone, @Size(max = 200) String address,
             @Pattern(regexp = "super|manager|member") String role,
             @Pattern(regexp = "active|pending|blocked") String status,
-            Boolean mealSheetEnabled, String reason) {}
+            Boolean mealSheetEnabled,
+            @Size(max = 350000) String pic,
+            String reason) {}
 
     public record MealSheetRequest(@NotNull Boolean enabled) {}
     public record ToggleRequest(@NotNull Boolean enabled) {}

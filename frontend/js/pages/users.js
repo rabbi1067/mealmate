@@ -17,12 +17,14 @@ import { S, U, cu, hasData, ids, isAdm, live, uf } from '../state/store.js';
 
 export function openUser(id) {
   const me = cu(),
-    sup = me.r === 'super';
-  if (!sup && id !== me.id) return;
-  const u = id ? uf(id) : {},
+    sup = me.r === 'super',
+    mgr = me.r === 'manager',
+    u = id ? uf(id) : {},
     self = id === me.id;
+  if (!sup && !self && !(mgr && id && u.r === 'member')) return toast(t('perm'));
   S.modal = {
-    pre: self ? profPre : null,
+    uid: id || 0,
+    pre: self || (id && (sup || (mgr && u.r === 'member'))) ? () => profPre(u) : null,
     title: id ? (self ? t('profile') : t('edit')) : t('adduser').slice(2),
     wide: true,
     grid: true,
@@ -54,7 +56,7 @@ export function openUser(id) {
       if (er) return er;
       if (!id && !pwOk(v.pw || '')) return t('passbad');
       if (!rl()) return t('rl');
-      if (self && S.modal.pic !== undefined) {
+      if (id && S.modal.pic !== undefined) {
         const had = !!u.pic;
         log(
           S.modal.pic ? 'Profile photo update' : 'Profile photo remove',
@@ -93,10 +95,11 @@ export function openUser(id) {
       apiMutate(id ? '/api/users/' + id : '/api/users', {
         method: id ? 'PUT' : 'POST',
         body: Object.assign(
-          { name: v.n, email: v.e, phone: v.ph, address: v.ad },
+          { name: v.n, phone: v.ph, address: v.ad },
+          sup || !id ? { email: v.e } : {},
           sup && !self ? { role: v.r } : {},
           !id ? { mealSheetEnabled: false, password: v.pw } : {},
-          self && S.modal.pic !== undefined ? { pic: S.modal.pic } : {},
+          id && S.modal.pic !== undefined ? { pic: S.modal.pic } : {},
         ),
       });
       toast(t('saved'));
@@ -106,9 +109,10 @@ export function openUser(id) {
 }
 
 export function blockUser(id) {
-  if (!cu() || cu().r !== 'super') return toast(t('perm'));
-  const u = uf(id);
-  if (!u) return;
+  const me = cu(),
+    u = uf(id);
+  if (!me || !u) return;
+  if (me.r !== 'super' && !(me.r === 'manager' && u.r === 'member')) return toast(t('perm'));
   const b = u.s === 'blocked';
   if (id === S.user) return toast(t('cantself'));
   ask(
@@ -165,9 +169,10 @@ export function usersV() {
 }
 
 export function delUser(id) {
-  if (!cu() || cu().r !== 'super') return toast(t('perm'));
-  const u = uf(id);
-  if (!u) return;
+  const me = cu(),
+    u = uf(id);
+  if (!me || !u) return;
+  if (me.r !== 'super' && !(me.r === 'manager' && u.r === 'member')) return toast(t('perm'));
   if (id === S.user) return toast(t('cantself'));
   if (u.s !== 'pending' && hasData(CUR, id)) return toast(t('cantdel'));
   const pend = u.s === 'pending';
@@ -194,8 +199,11 @@ export function delUser(id) {
 
 export function usersList() {
   const q = (S.q.users || '').toLowerCase(),
-    sup = cu().r === 'super',
+    me = cu(),
+    sup = me.r === 'super',
+    mgr = me.r === 'manager',
     adm = isAdm(),
+    canAct = (u) => u.id !== me.id && (sup || (mgr && u.r === 'member')),
     matchTag = (u) =>
       S.uf === 'all' ||
       (S.uf === 'super' || S.uf === 'manager' || S.uf === 'member'
@@ -218,6 +226,6 @@ export function usersList() {
       : '';
   return `<div class="card ul" style="padding:0">${slice.map((u) => {
     const contactMeta = [u.ph, u.ad].filter(Boolean).map(esc).join(' · ');
-    return `<div class="ur"><div class="uid">${av(u)}<div class="gr"><b>${esc(u.n)}</b><div class="uch"><span class="ch l">${t(u.r)}</span><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">${t(u.s)}</span></div></div></div><div class="uct"><div>${esc(u.e)}</div>${contactMeta ? `<div class="mu sm">${contactMeta}</div>` : ''}</div><div class="uac">${msTog(u)}${!sup ? '' : u.s === 'pending' ? `<button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('reject')}</button>` : `<button class="btn g s" data-a="uedit" data-u="${u.id}">${t('edit')}</button><button class="btn g s" data-a="ublock" data-u="${u.id}">${t(u.s === 'blocked' ? 'unblock' : 'block')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('delete')}</button>`}</div></div>`;
+    return `<div class="ur"><div class="uid">${av(u)}<div class="gr"><b>${esc(u.n)}</b><div class="uch"><span class="ch l">${t(u.r)}</span><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">${t(u.s)}</span></div></div></div><div class="uct"><div>${esc(u.e)}</div>${contactMeta ? `<div class="mu sm">${contactMeta}</div>` : ''}</div><div class="uac">${msTog(u)}${!canAct(u) ? '' : u.s === 'pending' ? `<button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('reject')}</button>` : `<button class="btn g s" data-a="uedit" data-u="${u.id}">${t('edit')}</button><button class="btn g s" data-a="ublock" data-u="${u.id}">${t(u.s === 'blocked' ? 'unblock' : 'block')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('delete')}</button>`}</div></div>`;
   }).join('') || `<div class="es">${t('nodata')}</div>`}</div>${pagerH({ page: cur, total: L.length, size: S.ups, sizes: [10, 20, 50], pAct: 'up', sAct: 'ups' })}`;
 }

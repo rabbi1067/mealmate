@@ -12,4 +12,5 @@ public class AppUser extends BaseEntity {
     @Column(name="password_hash", nullable=false, length=100) public String passwordHash;
     @Column(name="meal_sheet_enabled", nullable=false) public Boolean mealSheetEnabled = false; // default OFF for every new user
     @Column(name="deleted", nullable=false) public Boolean deleted = false;
+    @Column(name="photo_data", columnDefinition="TEXT") public String photoData;
 }

@@ -76,13 +76,19 @@ public class UserController extends Base {
         AppUser u = userOr404(id);
         boolean self = me.id().equals(id);
         if (!self && !me.isAdmin()) throw ApiException.forbidden("You can only edit your own profile.");
-        if (!self && me.isManager() && "super".equals(u.role))
-            throw ApiException.forbidden("Managers cannot edit the Super Admin.");
+        if (!self && me.isManager() && !"member".equals(u.role))
+            throw ApiException.forbidden("Managers can only edit members.");
         String before = describe(u);
         String oldStatus = u.status, oldRole = u.role, oldEmail = u.email;
         if (r.name() != null) u.name = r.name().trim();
         if (r.phone() != null) u.phone = r.phone().trim();
         if (r.address() != null) u.address = r.address().trim();
+        if (r.pic() != null) {
+            String p = r.pic().trim();
+            if (p.isEmpty()) u.photoData = null;
+            else if (p.startsWith("data:image/")) u.photoData = p;
+            else throw ApiException.bad("Invalid profile photo format.");
+        }
         if (me.isSuper()) {
             if (r.email() != null && !r.email().trim().equalsIgnoreCase(u.email)) {
                 String email = r.email().trim().toLowerCase();
@@ -103,13 +109,15 @@ public class UserController extends Base {
         return Views.map("user", Views.user(u));
     }
 
-    /** Soft delete, Super only. Refused while the user has data in the running month (UI rule). */
+    /** Soft delete: Super Admin (anyone) or Manager (members only). */
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@PathVariable Long id,
                                       @RequestParam(required = false) String reason) {
-        requireSuper();
-        if (me().id().equals(id)) throw ApiException.bad("You cannot delete your own account.");
+        AuthPrincipal me = requireAdmin();
+        if (me.id().equals(id)) throw ApiException.bad("You cannot delete your own account.");
         AppUser u = userOr404(id);
+        if (me.isManager() && !"member".equals(u.role))
+            throw ApiException.forbidden("Managers can only delete members.");
         String cur = Views.currentMonth(clock);
         long data = count("MealEntry", id, cur) + count("BazarEntry", id, cur) + count("Payment", id, cur);
         if (data > 0) throw ApiException.conflict(
@@ -136,9 +144,11 @@ public class UserController extends Base {
     public Map<String, Object> unblock(@PathVariable Long id) { return setStatus(id, "active", "User unblock"); }
 
     private Map<String, Object> setStatus(Long id, String status, String action) {
-        requireSuper();
-        if (me().id().equals(id)) throw ApiException.bad("You cannot do this to your own account.");
+        AuthPrincipal me = requireAdmin();
+        if (me.id().equals(id)) throw ApiException.bad("You cannot do this to your own account.");
         AppUser u = userOr404(id);
+        if (me.isManager() && !"member".equals(u.role))
+            throw ApiException.forbidden("Managers can only manage members.");
         boolean wasPending = "pending".equals(u.status);
         String before = "Status: " + u.status;
         u.status = status;

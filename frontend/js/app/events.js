@@ -257,8 +257,10 @@ export function registerEvents() {
         ublock: () => blockUser(u),
         udel: () => delUser(u),
         uappr: () => {
-          if (!cu() || cu().r !== 'super') return toast(t('perm'));
-          const x = uf(u);
+          const me = cu(),
+            x = uf(u);
+          if (!me || !x || (me.r !== 'super' && !(me.r === 'manager' && x.r === 'member')))
+            return toast(t('perm'));
           x.s = 'active';
           apiMutate('/api/users/' + u + '/approve', { method: 'POST', body: {} });
           log('User approve', x.n, null, 'Status: pending', 'Status: active');
@@ -406,6 +408,7 @@ export function registerEvents() {
         prem: () => {
           S.modal.pic = '';
           g('ppv').innerHTML = avBig();
+          if (g('premb')) g('premb').disabled = true;
         },
         eye: () => {
           const i = g(b.dataset.t);

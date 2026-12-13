@@ -42,6 +42,7 @@ public final class Views {
     public static Map<String, Object> user(AppUser u) {
         return map("id", u.id, "name", u.name, "email", u.email, "phone", u.phone, "address", u.address,
                 "role", u.role, "status", u.status, "mealSheetEnabled", Boolean.TRUE.equals(u.mealSheetEnabled),
+                "pic", u.photoData == null ? "" : u.photoData,
                 "createdAt", u.createdAt);
     }
     public static Map<String, Object> meal(MealEntry e) {
