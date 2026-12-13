@@ -13,6 +13,9 @@ export function toast(m, ty, noRec) {
   ty = { success: 'ok', error: 'err', warning: 'warn' }[ty] || ty;
   if (!['ok', 'err', 'warn', 'info'].includes(ty)) ty = 'info';
   const full = { ok: 'success', err: 'error', warn: 'warning', info: 'info' }[ty];
+  if (S.lang !== 'bn' && /[\u0980-\u09FF]/.test(String(m || ''))) {
+    m = ty === 'ok' ? 'Done.' : 'Something went wrong. Please try again.';
+  }
   let c = g('tstk');
   if (!c) {
     c = document.createElement('div');

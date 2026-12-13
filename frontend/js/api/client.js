@@ -90,20 +90,40 @@ async function _raw(path, opts, auth) {
     data = txt;
   }
   if (!res.ok) {
-    let _m = (data && (data.message || (typeof data.error === 'string' ? data.error : ''))) || '';
+    const bn = typeof S !== 'undefined' && S.lang === 'bn';
+    const errCode = (data && (data.code || data.errorCode || (data.error && data.error.code))) || '';
+    const codeMsg = {
+      INVALID_CREDENTIALS: bn ? 'ইমেইল বা পাসওয়ার্ড ভুল।' : 'Invalid email or password.',
+      ACCOUNT_PENDING: bn
+        ? 'আপনার অ্যাকাউন্ট সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায় আছে।'
+        : 'Your account is waiting for Super Admin approval.',
+      ACCOUNT_BLOCKED: bn
+        ? 'আপনার অ্যাকাউন্ট ব্লক করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন।'
+        : 'Your account is blocked. Contact the admin.',
+      EMAIL_TAKEN: bn ? 'এই ইমেইল আগে থেকেই ব্যবহৃত।' : 'Email already registered.',
+      EMAIL_NOT_FOUND: bn ? 'এই ইমেইলে কোনো অ্যাকাউন্ট নেই।' : 'No account found with this email.',
+      VALIDATION_ERROR: bn ? 'অনুগ্রহ করে সঠিক তথ্য দিন।' : 'Please check your input.',
+      RATE_LIMITED: bn ? 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পর আবার চেষ্টা করুন।' : 'Too many attempts. Try again later.',
+      FORBIDDEN: bn ? 'এই কাজের অনুমতি আপনার নেই।' : 'You do not have permission for this.',
+      UNAUTHORIZED: bn ? 'আবার সাইন ইন করুন।' : 'Sign in required.',
+      NOT_FOUND: bn ? 'তথ্যটি পাওয়া যায়নি।' : 'Not found.',
+    }[errCode];
+    let _m =
+      codeMsg ||
+      (data && (data.message || (data.error && data.error.message) || (typeof data.error === 'string' ? data.error : ''))) ||
+      '';
     if (
       _m.length > 90 ||
       /exception|stack|sql|traceback|internal|java\.|org\.spring|at com\./i.test(_m)
     )
       _m = '';
+    if (bn && _m && !/[\u0980-\u09FF]/.test(_m) && !codeMsg) _m = '';
+    if (!bn && _m && /[\u0980-\u09FF]/.test(_m)) _m = '';
     const err = new Error(
-      _m ||
-        (typeof S !== 'undefined' && S.lang === 'bn'
-          ? 'কিছু ভুল হয়েছে। আবার চেষ্টা করুন।'
-          : 'Something went wrong. Try again.'),
+      _m || (bn ? 'কিছু ভুল হয়েছে। আবার চেষ্টা করুন।' : 'Something went wrong. Please try again.'),
     );
     err.status = res.status;
-    err.code = (data && (data.code || data.errorCode || (data.error && data.error.code))) || '';
+    err.code = errCode;
     throw err;
   }
   return data;

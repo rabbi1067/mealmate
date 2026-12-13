@@ -134,10 +134,16 @@ export function registerEvents() {
       ({
         theme: () => {
           S.theme = S.theme === 'dark' ? 'light' : 'dark';
+          try {
+            localStorage.setItem('mealmate-theme', S.theme);
+          } catch (e) {}
           draw();
         },
         langt: () => {
           S.lang = S.lang === 'bn' ? 'en' : 'bn';
+          try {
+            localStorage.setItem('mealmate-lang', S.lang);
+          } catch (e) {}
           draw();
         },
         mode: () => {

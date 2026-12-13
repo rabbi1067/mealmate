@@ -208,12 +208,13 @@
     border-radius: 22px 22px 0 0;
     max-height: 94dvh;
   }
-  /* toasts above bottom nav */
+  /* toasts top-right on mobile too */
   .tstk {
-    left: 12px;
+    left: auto;
     right: 12px;
-    width: auto;
-    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    width: min(360px, calc(100vw - 24px));
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    bottom: auto;
   }
   .esx {
     padding: 36px 18px;

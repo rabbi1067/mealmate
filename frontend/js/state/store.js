@@ -13,9 +13,18 @@ export const setMonth = (k) => {
   return S.month;
 };
 
+const _pref = (k, allowed, fb) => {
+  try {
+    const v = localStorage.getItem(k);
+    return allowed.includes(v) ? v : fb;
+  } catch (e) {
+    return fb;
+  }
+};
+
 export const S = {
-  lang: 'en',
-  theme: 'light',
+  lang: _pref('mealmate-lang', ['en', 'bn'], 'en'),
+  theme: _pref('mealmate-theme', ['light', 'dark'], 'light'),
   user: 0,
   page: 'dash',
   y: CURY,
