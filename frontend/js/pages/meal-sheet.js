@@ -203,7 +203,7 @@ export function openRange(uid0) {
       { k: 'a', l: `${t('from')} (1–${D})`, t: 'number', v: 1 },
       { k: 'b', l: `${t('to')} (1–${D})`, t: 'number', v: D },
       { k: 'x', l: t('mealsday'), t: 'number', v: '', s: '.25', full: 1 },
-      { k: 'c2', t: 'chips', items: [0, 1, 1.25, 2.25].map((v) => ({ l: mf(v), k: 'x', v })) },
+      { k: 'c2', t: 'chips', items: [0, 1, 1.25, 2, 2.25].map((v) => ({ l: mf(v), k: 'x', v })) },
     ],
     fn: (v) => {
       const a = +v.a,
