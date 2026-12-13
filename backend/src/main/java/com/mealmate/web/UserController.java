@@ -113,7 +113,8 @@ public class UserController extends Base {
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@PathVariable Long id,
                                       @RequestParam(required = false) String reason) {
-        AuthPrincipal me = requireAdmin();
+        requireAdmin();
+        AuthPrincipal me = me();
         if (me.id().equals(id)) throw ApiException.bad("You cannot delete your own account.");
         AppUser u = userOr404(id);
         if (me.isManager() && !"member".equals(u.role))
@@ -144,7 +145,8 @@ public class UserController extends Base {
     public Map<String, Object> unblock(@PathVariable Long id) { return setStatus(id, "active", "User unblock"); }
 
     private Map<String, Object> setStatus(Long id, String status, String action) {
-        AuthPrincipal me = requireAdmin();
+        requireAdmin();
+        AuthPrincipal me = me();
         if (me.id().equals(id)) throw ApiException.bad("You cannot do this to your own account.");
         AppUser u = userOr404(id);
         if (me.isManager() && !"member".equals(u.role))
