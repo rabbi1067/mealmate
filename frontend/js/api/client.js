@@ -61,6 +61,7 @@ async function _raw(path, opts, auth) {
     res = await fetch(DEPLOY.apiBase + path, {
       signal: ctl ? ctl.signal : undefined,
       method: opts.method || 'GET',
+      cache: 'no-store',
       headers: Object.assign(
         opts.body !== undefined ? { 'Content-Type': 'application/json' } : {},
         auth !== false && _access ? { Authorization: 'Bearer ' + _access } : {},

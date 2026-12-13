@@ -237,7 +237,9 @@ public class MailService {
         if (!configured()) { log.info("Mail not configured; skipping email to {}", to); return false; }
         try {
             MimeMessage msg = sender.getObject().createMimeMessage();
+            msg.setHeader("X-Entity-Ref-ID", java.util.UUID.randomUUID().toString());
             MimeMessageHelper h = new MimeMessageHelper(msg, true, "UTF-8");
+            h.setValidateAddresses(true);
             // From = the MAIL_USERNAME mailbox, display name "MealMate"; Reply-To the same.
             h.setFrom(from, BRAND);
             h.setReplyTo(from);
