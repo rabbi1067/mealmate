@@ -1,4 +1,4 @@
-// Route S.page to its page view; empty month shows zeros + no-data.
+// Route S.page to its page view.
 import { apiErrV } from '../components/layout.js';
 import { calc } from '../domain/calc.js';
 import { logV } from '../pages/activity-log.js';
@@ -10,8 +10,7 @@ import { roomV } from '../pages/room.js';
 import { stmtV } from '../pages/settlement.js';
 import { usersV } from '../pages/users.js';
 import { wifiV } from '../pages/wifi.js';
-import { t } from '../i18n/i18n.js';
-import { S, cu, hasMonth } from '../state/store.js';
+import { S, cu } from '../state/store.js';
 
 export function page() {
   if (S.apiErr) return apiErrV();
@@ -25,8 +24,5 @@ export function page() {
   if (p === 'meals') return mealsV();
   if (p === 'stmt') return stmtV();
   const c = calc(S.month);
-  /* Empty month/DB: KPI zeros from calc() plus a clear no-data state. */
-  const emptyNote =
-    p === 'dash' && !hasMonth(S.month) ? `<div class="card es2">${t('nodata')}</div>` : '';
-  return emptyNote + (p === 'dash' ? dashV(c) : chartsV(c));
+  return p === 'dash' ? dashV(c) : chartsV(c);
 }
