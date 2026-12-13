@@ -64,7 +64,11 @@ export function pagerH({ page, total, size, sizes, pAct, sAct }) {
     else if (nums[nums.length - 1] !== '…') nums.push('…');
   }
   const info = t('showingOf').replace('{a}', bn(a)).replace('{b}', bn(b)).replace('{n}', bn(total));
-  return `<div class="pager"><div class="pager-i"><span class="mu sm">${info}</span><label class="pager-sz"><span class="mu sm">${t('perPage')}</span><select data-a="${sAct}">${sizes.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${bn(n)}</option>`).join('')}</select></label></div>${pages > 1 ? `<div class="pager-b"><button type="button" class="btn g s" data-a="${pAct}" data-p="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ ${t('prev')}</button>${nums.map((n) => (n === '…' ? '<span class="pager-dots">…</span>' : `<button type="button" class="btn ${n === cur ? '' : 'g'} s" data-a="${pAct}" data-p="${n}">${bn(n)}</button>`)).join('')}<button type="button" class="btn g s" data-a="${pAct}" data-p="${cur + 1}" ${cur >= pages ? 'disabled' : ''}>${t('next')} ›</button></div>` : ''}</div>`;
+  const nav =
+    pages > 1
+      ? `<div class="pager-b"><button type="button" class="btn g s" data-a="${pAct}" data-p="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ ${t('prev')}</button>${nums.map((n) => (n === '…' ? '<span class="pager-dots">…</span>' : `<button type="button" class="btn ${n === cur ? '' : 'g'} s" data-a="${pAct}" data-p="${n}">${bn(n)}</button>`)).join('')}<button type="button" class="btn g s" data-a="${pAct}" data-p="${cur + 1}" ${cur >= pages ? 'disabled' : ''}>${t('next')} ›</button></div>`
+      : '<div class="pager-b"></div>';
+  return `<div class="pager"><span class="pager-count mu sm">${info}</span>${nav}<label class="pager-sz"><span class="mu sm">${t('perPage')}</span><select data-a="${sAct}">${sizes.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${bn(n)}</option>`).join('')}</select></label></div>`;
 }
 
 export function shell(pageHtml) {

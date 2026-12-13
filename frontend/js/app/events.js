@@ -611,7 +611,7 @@ export function registerEvents() {
       S.up = 1;
       if (S.page === 'users') g('lv').innerHTML = usersList();
     } else if (a === 'lgps') {
-      S.lgps = +v || 25;
+      S.lgps = +v || 10;
       S.lgp = 1;
       if (S.page === 'log') g('lv').innerHTML = logList();
     }

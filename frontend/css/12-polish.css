@@ -429,10 +429,9 @@ main {
   font-variant-numeric: tabular-nums;
 }
 .pager {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
   gap: 12px;
   margin-top: 16px;
   padding: 12px 16px;
@@ -440,13 +439,11 @@ main {
   border: 1px solid var(--ln);
   border-radius: 14px;
 }
-.pager-i {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
+.pager-count {
+  justify-self: start;
 }
 .pager-sz {
+  justify-self: end;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -458,13 +455,107 @@ main {
   border-radius: 9px;
 }
 .pager-b {
+  justify-self: center;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+.pager-b .btn.s {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 5px 11px;
 }
 .pager-dots {
   color: var(--mu);
   padding: 0 4px;
   font-size: 13px;
+}
+@media (max-width: 700px) {
+  .pager {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+  .pager-count,
+  .pager-sz,
+  .pager-b {
+    justify-self: center;
+  }
+}
+
+/* ---- modern interactive hover & transition polish ---- */
+aside .nv {
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s ease;
+}
+aside .nv:not(.on):not(.out):hover {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--g) 55%, transparent);
+  color: var(--tx);
+  transform: translateX(2px);
+}
+aside.min .nv:not(.on):not(.out):hover {
+  transform: none;
+}
+.btn {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    filter 0.15s ease,
+    transform 0.14s ease,
+    box-shadow 0.16s ease;
+}
+.btn:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+.btn.g:not(:disabled):hover {
+  filter: none;
+  background: var(--bg);
+  border-color: var(--ac);
+  color: var(--tx);
+}
+.btn:not(:disabled):active {
+  transform: translateY(1px);
+}
+.fc,
+.chip {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+.fc:not(.on):hover,
+.chip:not(.on):hover {
+  border-color: var(--ac);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--g) 45%, var(--card));
+}
+.ur {
+  transition: background-color 0.15s ease;
+}
+.ur:hover {
+  background: color-mix(in srgb, var(--g) 28%, transparent);
+}
+.rw.lr,
+.rt tr.lr td {
+  transition: background-color 0.14s ease;
+}
+.hd .bell,
+.hd .av {
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.14s ease;
+}
+.hd .bell:hover {
+  background: var(--g);
+  color: var(--gt);
+}
+.hd .av:hover {
+  box-shadow: 0 0 0 3px var(--g);
 }

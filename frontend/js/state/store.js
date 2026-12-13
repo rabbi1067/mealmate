@@ -54,7 +54,7 @@ export const S = {
   ly: 'all',
   lm: 'all',
   lgp: 1,
-  lgps: 25,
+  lgps: 10,
   uf: 'all',
   up: 1,
   ups: 10,
