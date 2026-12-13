@@ -165,12 +165,18 @@ export function logList() {
 }
 
 export function logV() {
-  const V = LOG.filter(visLog).filter((l) => logYm(l) >= RET_MIN);
-  if (!V.length) return emptyState('log', t('esLogT'), t('esLogM'));
+  const V2yr = LOG.filter(visLog).filter((l) => logYm(l) >= RET_MIN);
+  if (!V2yr.length) return emptyState('log', t('esLogT'), t('esLogM'));
+  const V = V2yr.filter((l) => {
+    const ym = logYm(l);
+    if (S.ly !== 'all' && ym.slice(0, 4) !== String(S.ly)) return false;
+    if (S.lm !== 'all' && ym.slice(5, 7) !== String(S.lm)) return false;
+    return true;
+  });
   const me = cu(),
     cnt = (f) => V.filter((l) => f.test(l.a)).length,
-    ws = [...new Set(V.map((l) => l.w))],
-    ac = [...new Set(V.map((l) => l.m))],
+    ws = [...new Set(V2yr.map((l) => l.w))],
+    ac = [...new Set(V2yr.map((l) => l.m))],
     months = MN[S.lang === 'bn' ? 1 : 0],
     tags = [
       ['all', 'allLogs', V.length],

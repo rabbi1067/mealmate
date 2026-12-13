@@ -486,7 +486,11 @@ export function refreshBootstrap(month, force, opts = {}) {
    server message and re-bootstrap to revert the optimistic change.
    Other cached months are pruned: global data (users, wifi, settings,
    notifications, logs) changed too. */
+let _mutating = 0;
+export const isMutating = () => _mutating > 0;
+
 export function apiMutate(path, opts) {
+  _mutating++;
   return (async () => {
     try {
       await apiFetch(path, opts);
@@ -498,6 +502,8 @@ export function apiMutate(path, opts) {
       } catch (e2) {
         S.apiErr = e2.message || e.message || 'Error';
       }
+    } finally {
+      _mutating = Math.max(0, _mutating - 1);
     }
     _pruneOtherMonths(S.month);
     if (S.user) draw();

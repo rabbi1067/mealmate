@@ -602,10 +602,14 @@ export function registerEvents() {
     } else if (a === 'svs') {
       S.sv = v;
       draw();
-    } else if (a === 'lu' || a === 'la' || a === 'lp' || a === 'ly' || a === 'lm') {
+    } else if (a === 'lu' || a === 'la' || a === 'lp') {
       S[a] = v;
       S.lgp = 1;
       if (S.page === 'log') g('lv').innerHTML = logList();
+    } else if (a === 'ly' || a === 'lm') {
+      S[a] = v;
+      S.lgp = 1;
+      if (S.page === 'log') draw();
     } else if (a === 'ups') {
       S.ups = +v || 10;
       S.up = 1;

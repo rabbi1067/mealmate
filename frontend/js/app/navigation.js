@@ -1,6 +1,6 @@
 // Page navigation: instant from the in-memory bootstrap cache; only an
 // uncached month fetches (brief skeleton, always resolves via timeout).
-import { bootstrapAge, hasBootstrap, refreshBootstrap } from '../api/bootstrap.js';
+import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap } from '../api/bootstrap.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import { S } from '../state/store.js';
@@ -24,11 +24,11 @@ export function go(f) {
        older than 45s quietly refetch so another member's changes show
        up without a reload. A failed background refresh keeps the
        current view (no error page over good data). */
-    if (bootstrapAge(S.month) > 45000) {
+    if (!isMutating() && bootstrapAge(S.month) > 45000) {
       const m = S.month;
       refreshBootstrap(m, true)
         .then(() => {
-          if (S.user && S.month === m && !S.modal) draw();
+          if (S.user && S.month === m && !S.modal && !isMutating()) draw();
         })
         .catch(() => {
           if (S.month === m) S.apiErr = '';
