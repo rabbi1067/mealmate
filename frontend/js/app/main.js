@@ -2,7 +2,7 @@
 // Setup screen when no API base; developer footer only inside the app.
 import { setResetOpener } from '../api/auth.js';
 import { clearApiData, refreshBootstrap } from '../api/bootstrap.js';
-import { apiMode, clearTokens, hasSession } from '../api/client.js';
+import { apiMode, clearTokens, hasSession, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
 import { page } from './router.js';
 import { apiErrV, shell, tools } from '../components/layout.js';
@@ -69,6 +69,8 @@ if (apiMode && hasSession()) {
     }
     draw();
   })();
+} else if (apiMode) {
+  warmBackend();
 }
 if (window.claude && window.claude.use)
   window.claude

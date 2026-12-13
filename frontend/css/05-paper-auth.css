@@ -330,12 +330,20 @@
   cursor: default;
 }
 .auth {
-  max-width: 460px;
+  max-width: 440px;
   margin: 5vh auto;
   padding: 0 16px;
 }
 .auth .card {
   padding: 32px;
+  border: 1px solid var(--ln);
+  border-radius: 20px;
+  box-shadow: var(--sh);
+}
+.auth .card h3 {
+  font-size: 23px;
+  margin-bottom: 18px;
+  letter-spacing: -0.01em;
 }
 .brand {
   display: flex;
@@ -354,18 +362,65 @@
 }
 .fl {
   display: block;
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: 13.5px;
+  font-weight: 500;
   color: var(--mu);
 }
 .fl > span:first-child {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
 }
 .fl .in {
   width: 100%;
-  margin-top: 6px;
+  margin-top: 7px;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.auth .in:focus {
+  outline: none;
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3px var(--g);
+}
+.auth a.lk {
+  color: var(--gt);
+  text-decoration: none;
+  font-weight: 500;
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+.auth a.lk:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 0.9;
+}
+.auth #authbtn {
+  width: 100%;
+  margin-top: 22px;
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 600;
+  transition:
+    transform 0.15s ease,
+    filter 0.15s ease,
+    opacity 0.15s ease;
+}
+.auth #authbtn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+.auth #authbtn:active:not(:disabled) {
+  transform: translateY(0);
+}
+.auth .err:not(:empty) {
+  margin: 14px 0 0;
+}
+.auth .err:not(:empty) + #authbtn {
+  margin-top: 14px;
 }
 .pwf {
   display: block;

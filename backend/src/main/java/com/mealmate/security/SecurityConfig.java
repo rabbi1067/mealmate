@@ -24,7 +24,7 @@ public class SecurityConfig {
     private final JwtFilter jwtFilter;
     public SecurityConfig(JwtFilter jwtFilter) { this.jwtFilter = jwtFilter; }
 
-    @Bean public PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
+    @Bean public PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(10); }
 
     /** JwtFilter runs inside the security chain only — stop Boot also registering it as a servlet filter. */
     @Bean

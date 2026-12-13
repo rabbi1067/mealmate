@@ -54,7 +54,9 @@ async function _raw(path, opts, auth) {
   opts = opts || {};
   let res;
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), 25000) : null;
+  const isColdStartPath = path.indexOf('/api/auth/') === 0 || path.indexOf('/api/bootstrap') === 0;
+  const timeoutMs = opts.timeoutMs || (isColdStartPath ? 90000 : 30000);
+  const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
   try {
     res = await fetch(DEPLOY.apiBase + path, {
       signal: ctl ? ctl.signal : undefined,
@@ -65,6 +67,7 @@ async function _raw(path, opts, auth) {
       ),
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
+    _backendWarm = true;
   } catch (e) {
     const timedOut = e && e.name === 'AbortError';
     throw new Error(
@@ -131,3 +134,34 @@ export async function apiFetch(path, opts) {
 export const hasSession = () => !!(_access || _refreshTok());
 export const setTokens = _tok;
 export const clearTokens = () => _tok('', '');
+
+let _backendWarm = false;
+let _warmPromise = null;
+export const isBackendWarm = () => _backendWarm;
+
+/**
+ * Pre-warms the Render backend on login-screen load so cold starts begin
+ * while the user is typing rather than after they click Sign in.
+ */
+export function warmBackend() {
+  if (!apiMode || _backendWarm) return Promise.resolve(true);
+  if (_warmPromise) return _warmPromise;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 90000) : null;
+  _warmPromise = fetch(DEPLOY.apiBase + '/api/health', {
+    method: 'GET',
+    mode: 'cors',
+    cache: 'no-store',
+    signal: ctl ? ctl.signal : undefined,
+  })
+    .then((res) => {
+      if (res.ok) _backendWarm = true;
+      return res.ok;
+    })
+    .catch(() => false)
+    .finally(() => {
+      if (timer) clearTimeout(timer);
+      _warmPromise = null;
+    });
+  return _warmPromise;
+}

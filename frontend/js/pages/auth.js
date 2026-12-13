@@ -1,6 +1,7 @@
 // Login/register view + submit handlers + forgot/reset modals.
 // No helper text by default; errors only after wrong input.
 import { apiForgot, apiLogin, apiRegister, apiReset } from '../api/auth.js';
+import { isBackendWarm } from '../api/client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { setBtnLoading } from '../components/button.js';
 import { ic } from '../components/icons.js';
@@ -42,7 +43,15 @@ export function doLogin() {
   authState.busy = true;
   const b = g('authbtn');
   setBtnLoading(b, true, t('signinBusy'));
+  const wakeTimer = !isBackendWarm()
+    ? setTimeout(() => {
+        if (authState.busy && b && b.dataset.busy) {
+          b.innerHTML = '<span class="spin" aria-hidden="true"></span>' + t('wakingServer');
+        }
+      }, 3500)
+    : null;
   apiLogin(e, p).finally(() => {
+    if (wakeTimer) clearTimeout(wakeTimer);
     authState.busy = false;
     setBtnLoading(b, false);
   });
@@ -79,7 +88,15 @@ export function doReg() {
   authState.busy = true;
   const b = g('authbtn');
   setBtnLoading(b, true, t('signupBusy'));
+  const wakeTimer = !isBackendWarm()
+    ? setTimeout(() => {
+        if (authState.busy && b && b.dataset.busy) {
+          b.innerHTML = '<span class="spin" aria-hidden="true"></span>' + t('wakingServer');
+        }
+      }, 3500)
+    : null;
   apiRegister(v, p).finally(() => {
+    if (wakeTimer) clearTimeout(wakeTimer);
     authState.busy = false;
     setBtnLoading(b, false);
   });
