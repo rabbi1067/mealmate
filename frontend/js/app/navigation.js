@@ -17,6 +17,8 @@ export function go(f) {
     S.loading = false;
     S.apiErr = '';
     draw();
+    const mc = document.querySelector('.mc');
+    if (mc) mc.scrollTop = 0;
     f && f();
     /* Stale-while-revalidate: instant from cache, but if the entry is
        older than 45s quietly refetch so another member's changes show
