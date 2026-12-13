@@ -160,7 +160,7 @@ export function openWifi(id) {
       }
       apiMutate(x ? '/api/wifi/' + x.id : '/api/wifi', {
         method: x ? 'PUT' : 'POST',
-        body: { ssid: s, sec, pw, hidden: hid },
+        body: { ssid: s, security: sec, password: pw, hidden: hid },
       });
       toast(t('saved'));
     },

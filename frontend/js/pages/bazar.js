@@ -173,7 +173,7 @@ export function openBig(id) {
       }
       apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
         method: x ? 'PUT' : 'POST',
-        body: { month: m, product: p, qty: q, amount: a, day: x ? x.d : TODAY },
+        body: { month: m, product: p, quantity: q, amount: a, day: x ? x.d : TODAY },
       });
       toast(t('saved'));
     },

@@ -128,28 +128,28 @@ export function openBill(id, type) {
       )
         return t('rdup');
       let amt = 0,
-        ids = [],
+        pids = [],
         cu = {};
       if (spl === 'equal') {
         amt = +v.amt;
         if (v.amt === '' || !(amt > 0 && amt <= 1e7)) return t('badamt');
-        ids = mem.filter((u) => v['p' + u.id] === '1').map((u) => u.id);
-        if (!ids.length) return t('rnopart');
+        pids = mem.filter((u) => v['p' + u.id] === '1').map((u) => u.id);
+        if (!pids.length) return t('rnopart');
       } else {
         mem.forEach((u) => {
           const a = +v['c' + u.id];
           if (a > 0) {
             cu[u.id] = a;
-            ids.push(u.id);
+            pids.push(u.id);
           }
         });
-        if (!ids.length) return t('rnopart');
+        if (!pids.length) return t('rnopart');
         amt = sum(Object.values(cu));
         if (amt > 1e7) return t('badamt');
       }
       if (!rl()) return t('rl');
       const auto = spl === 'equal' && m === CUR && v.auto === '1',
-        rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids, cu, auto, note };
+        rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids: pids, cu, auto, note };
       if (x) {
         const bf = rdesc(x);
         Object.assign(x, rec, { ut: Date.now(), u: S.user });
@@ -168,10 +168,10 @@ export function openBill(id, type) {
           type,
           name: rec.name,
           amount: amt,
-          participants: ids,
-          split: spl,
-          shares: cu,
-          auto,
+          participantIds: pids,
+          splitMode: spl,
+          customShares: cu,
+          autoSplit: auto,
           note,
         },
       });
