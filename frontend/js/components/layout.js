@@ -33,7 +33,7 @@ export const skel = () =>
 
 export const kpis = (c) => {
   const el = S.month === CUR ? TODAY : c.D;
-  return `<div class="kg kg6">${kpi('g', t('tcost'), fx(c.cost, 0), 'cart', `${t('bazar')} ${fx(c.bs, 0)} + ${t('bigb')} ${fx(c.bg, 0)}`)}${kpi('p', t('rate'), fx(c.rate), 'chart', t('perMeal'))}${kpi('l', t('tmeals'), fx(c.T), 'sheet', `${t('avgday')}: ${fx(c.cost / el, 0)}`)}${kpi('n', t('outst'), fx(sum(c.rows.map((r) => Math.max(r.due, 0))), 0), 'users', `${t('paid')} ${fx(c.paid, 0)}`)}${kpi('g', t('tusers'), bn(live().filter((u) => u.s === 'active').length), 'users', `${bn(c.rows.length)} ${t('members')}`)}${kpi('p', t('entries'), bn(bz(S.month).length + big(S.month).length), 'cart', 'Bazar + Boro')}</div>`;
+  return `<div class="kg kg6">${kpi('g', t('tcost'), fx(c.cost, 0), 'cart', `${t('bazar')} ${fx(c.bs, 0)} + ${t('bigb')} ${fx(c.bg, 0)}`)}${kpi('p', t('rate'), fx(c.rate), 'chart', t('perMeal'))}${kpi('l', t('tmeals'), fx(c.T), 'sheet', `${t('avgday')}: ${fx(c.cost / el, 0)}`)}${kpi('n', t('outst'), fx(sum(c.rows.map((r) => Math.max(r.due, 0))), 0), 'users', `${t('paid')} ${fx(c.paid, 0)}`)}${kpi('g', t('tusers'), bn(live().filter((u) => u.s === 'active').length), 'users', `${bn(c.rows.length)} ${t('members')}`)}${kpi('p', t('entries'), bn(bz(S.month).length + big(S.month).length), 'cart', `${t('bazar')} + ${t('bigb')}`)}</div>`;
 };
 
 export function head() {
