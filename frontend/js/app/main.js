@@ -10,6 +10,7 @@ import { logoImg } from '../components/logo.js';
 import { autoGrow, mailV } from '../components/mailer.js';
 import { modalV } from '../components/modal.js';
 import { loginToasts } from '../components/toast.js';
+import { PREV } from '../core/calendar.js';
 import { draw, setRenderer } from '../core/render.js';
 import { g } from '../core/utils.js';
 import { t } from '../i18n/i18n.js';
@@ -80,6 +81,7 @@ if (restoring) {
       await refreshBootstrap(S.month);
       S.restoring = false;
       loginToasts(S.user);
+      setTimeout(() => refreshBootstrap(PREV, false, { apply: false }).catch(() => {}), 1200);
     } catch (e) {
       if (e.status === 401 || e.status === 403) {
         clearTokens();
