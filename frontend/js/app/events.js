@@ -204,6 +204,26 @@ export function registerEvents() {
           openCpass();
         },
         logcsv: exportLog,
+        uf: () => {
+          S.uf = b.dataset.v || 'all';
+          S.up = 1;
+          draw();
+        },
+        up: () => {
+          S.up = Math.max(1, +b.dataset.p || 1);
+          const o = g('lv');
+          if (o) o.innerHTML = usersList();
+        },
+        lt: () => {
+          S.lt = b.dataset.v || 'all';
+          S.lgp = 1;
+          draw();
+        },
+        lgp: () => {
+          S.lgp = Math.max(1, +b.dataset.p || 1);
+          const o = g('lv');
+          if (o) o.innerHTML = logList();
+        },
         cell: () => openDay(+b.dataset.d, u),
         dayh: () => openDay(+b.dataset.d, 0),
         fill: () => openRange(u),
@@ -534,6 +554,8 @@ export function registerEvents() {
     }
     if (e.target.dataset.a !== 'q') return;
     S.q[S.page] = e.target.value;
+    if (S.page === 'users') S.up = 1;
+    if (S.page === 'log') S.lgp = 1;
     clearTimeout(_qT);
     _qT = setTimeout(() => {
       const o = g('lv');
@@ -580,8 +602,17 @@ export function registerEvents() {
     } else if (a === 'svs') {
       S.sv = v;
       draw();
-    } else if (a === 'lu' || a === 'la' || a === 'lp') {
+    } else if (a === 'lu' || a === 'la' || a === 'lp' || a === 'ly' || a === 'lm') {
       S[a] = v;
+      S.lgp = 1;
+      if (S.page === 'log') g('lv').innerHTML = logList();
+    } else if (a === 'ups') {
+      S.ups = +v || 10;
+      S.up = 1;
+      if (S.page === 'users') g('lv').innerHTML = usersList();
+    } else if (a === 'lgps') {
+      S.lgps = +v || 25;
+      S.lgp = 1;
       if (S.page === 'log') g('lv').innerHTML = logList();
     }
   });

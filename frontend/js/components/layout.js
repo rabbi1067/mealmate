@@ -52,6 +52,21 @@ export function head() {
 export const apiErrV = () =>
   `<div class="card apierr" role="alert"><h3>${t('loadfail')}</h3><p>${esc(S.apiErr || '')}</p><button class="btn" data-a="apiretry">${t('retry')}</button></div>`;
 
+/** Shared pagination bar with page-size selector and smart page numbers. */
+export function pagerH({ page, total, size, sizes, pAct, sAct }) {
+  const pages = Math.max(1, Math.ceil(total / size)),
+    cur = Math.min(Math.max(1, page), pages),
+    a = total ? (cur - 1) * size + 1 : 0,
+    b = Math.min(total, cur * size);
+  const nums = [];
+  for (let i = 1; i <= pages; i++) {
+    if (i === 1 || i === pages || Math.abs(i - cur) <= 1) nums.push(i);
+    else if (nums[nums.length - 1] !== '…') nums.push('…');
+  }
+  const info = t('showingOf').replace('{a}', bn(a)).replace('{b}', bn(b)).replace('{n}', bn(total));
+  return `<div class="pager"><div class="pager-i"><span class="mu sm">${info}</span><label class="pager-sz"><span class="mu sm">${t('perPage')}</span><select data-a="${sAct}">${sizes.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${bn(n)}</option>`).join('')}</select></label></div>${pages > 1 ? `<div class="pager-b"><button type="button" class="btn g s" data-a="${pAct}" data-p="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹ ${t('prev')}</button>${nums.map((n) => (n === '…' ? '<span class="pager-dots">…</span>' : `<button type="button" class="btn ${n === cur ? '' : 'g'} s" data-a="${pAct}" data-p="${n}">${bn(n)}</button>`)).join('')}<button type="button" class="btn g s" data-a="${pAct}" data-p="${cur + 1}" ${cur >= pages ? 'disabled' : ''}>${t('next')} ›</button></div>` : ''}</div>`;
+}
+
 export function shell(pageHtml) {
   const me = cu(),
     M = me.r === 'member',

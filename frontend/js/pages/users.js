@@ -2,7 +2,7 @@
 // Meal-sheet toggle default OFF for every new user.
 import { apiMutate } from '../api/bootstrap.js';
 import { av } from '../components/icons.js';
-import { srch } from '../components/layout.js';
+import { pagerH, srch } from '../components/layout.js';
 import { ask } from '../components/modal.js';
 import { profPre } from '../components/profile.js';
 import { toast } from '../components/toast.js';
@@ -152,8 +152,16 @@ export function toggleMealSheet(id) {
 
 export function usersV() {
   const L = live(),
-    n = (s) => bn(L.filter((u) => u.s === s).length);
-  return `<div class="tb2">${srch()}<span class="mu sm" style="align-self:center">${t('tot')} ${bn(L.length)} · ${t('active')} ${n('active')} · ${t('pending')} ${n('pending')} · ${t('blocked')} ${n('blocked')}</span><span style="flex:1"></span>${cu().r === 'super' ? `<button class="btn" data-a="uadd">${t('adduser')}</button>` : ''}</div><div id="lv">${usersList()}</div>`;
+    n = (s) => bn(L.filter((u) => u.s === s).length),
+    tags = [
+      ['all', 'allUsers', L.length],
+      ['super', 'superAdmins', L.filter((u) => u.r === 'super').length],
+      ['manager', 'admins', L.filter((u) => u.r === 'manager').length],
+      ['member', 'membersTag', L.filter((u) => u.r === 'member').length],
+      ['pending', 'pendingUsers', L.filter((u) => u.s === 'pending').length],
+      ['blocked', 'blockedUsers', L.filter((u) => u.s === 'blocked').length],
+    ];
+  return `<div class="tb2">${srch()}<span class="mu sm" style="align-self:center">${t('tot')} ${bn(L.length)} · ${t('active')} ${n('active')} · ${t('pending')} ${n('pending')} · ${t('blocked')} ${n('blocked')}</span><span style="flex:1"></span>${cu().r === 'super' ? `<button class="btn" data-a="uadd">${t('adduser')}</button>` : ''}</div><div class="chips">${tags.map(([k, lb, c]) => `<button type="button" class="fc chip ${S.uf === k ? 'on' : ''}" data-a="uf" data-v="${k}">${t(lb)} <span class="cnt">${bn(c)}</span></button>`).join('')}</div><div id="lv">${usersList()}</div>`;
 }
 
 export function delUser(id) {
@@ -167,12 +175,12 @@ export function delUser(id) {
     title: t(pend ? 'reject' : 'delete'),
     msg: t('delu').replace('{n}', u.n),
     danger: 1,
-    gate: !pend,
+    gate: 1,
     ok: t(pend ? 'reject' : 'delete'),
-    focus: pend ? '' : 'c',
-    f: pend ? [] : [{ k: 'c', l: t('typedel'), v: '', gate: 1 }],
+    focus: 'c',
+    f: [{ k: 'c', l: t('typedel'), v: '', gate: 1 }],
     fn: (v) => {
-      if (!pend && !['delete', 'ডিলিট'].includes((v.c || '').trim().toLowerCase()))
+      if (!['delete', 'ডিলিট'].includes((v.c || '').trim().toLowerCase()))
         return t('typedel');
       if (!rl()) return t('rl');
       u.del = true;
@@ -188,12 +196,25 @@ export function usersList() {
   const q = (S.q.users || '').toLowerCase(),
     sup = cu().r === 'super',
     adm = isAdm(),
-    L = live().filter(
-      (u) => !q || `${u.n} ${u.e} ${u.ph} ${u.ad} ${t(u.r)} ${t(u.s)}`.toLowerCase().includes(q),
-    );
+    matchTag = (u) =>
+      S.uf === 'all' ||
+      (S.uf === 'super' || S.uf === 'manager' || S.uf === 'member'
+        ? u.r === S.uf
+        : u.s === S.uf),
+    L = live()
+      .filter(
+        (u) =>
+          matchTag(u) &&
+          (!q || `${u.n} ${u.e} ${u.ph} ${u.ad} ${t(u.r)} ${t(u.s)}`.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => (b.id || 0) - (a.id || 0));
+  const pages = Math.max(1, Math.ceil(L.length / S.ups));
+  if (S.up > pages) S.up = pages;
+  const cur = Math.max(1, S.up),
+    slice = L.slice((cur - 1) * S.ups, cur * S.ups);
   const msTog = (u) =>
     adm
       ? `<span class="hr" style="gap:6px"><span class="mu sm">${S.lang === 'bn' ? 'মিল শিট' : 'Meal sheet'}</span><button type="button" class="sw ${u.ms === true ? 'on' : ''}" data-a="mstog" data-u="${u.id}" role="switch" aria-checked="${u.ms === true}" aria-label="${S.lang === 'bn' ? 'মিল শিট' : 'Meal sheet'} · ${esc(u.n)}"><i></i></button></span>`
       : '';
-  return `<div class="card ul" style="padding:0">${L.map((u) => `<div class="ur"><div class="uid">${av(u)}<div class="gr"><b>${esc(u.n)}</b><div class="uch"><span class="ch l">${t(u.r)}</span><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">${t(u.s)}</span></div></div></div><div class="uct"><div>${esc(u.e)}</div><div class="mu sm">${esc(u.ph)} · ${esc(u.ad || '—')}</div></div><div class="uac">${msTog(u)}${!sup ? '' : u.s === 'pending' ? `<button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" data-a="udel" data-u="${u.id}">${t('reject')}</button>` : `<button class="btn g s" data-a="uedit" data-u="${u.id}">${t('edit')}</button><button class="btn g s" data-a="ublock" data-u="${u.id}">${t(u.s === 'blocked' ? 'unblock' : 'block')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('delete')}</button>`}</div></div>`).join('') || `<div class="es">${t('nodata')}</div>`}</div>`;
+  return `<div class="card ul" style="padding:0">${slice.map((u) => `<div class="ur"><div class="uid">${av(u)}<div class="gr"><b>${esc(u.n)}</b><div class="uch"><span class="ch l">${t(u.r)}</span><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">${t(u.s)}</span></div></div></div><div class="uct"><div>${esc(u.e)}</div><div class="mu sm">${esc(u.ph)} · ${esc(u.ad || '—')}</div></div><div class="uac">${msTog(u)}${!sup ? '' : u.s === 'pending' ? `<button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('reject')}</button>` : `<button class="btn g s" data-a="uedit" data-u="${u.id}">${t('edit')}</button><button class="btn g s" data-a="ublock" data-u="${u.id}">${t(u.s === 'blocked' ? 'unblock' : 'block')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('delete')}</button>`}</div></div>`).join('') || `<div class="es">${t('nodata')}</div>`}</div>${pagerH({ page: cur, total: L.length, size: S.ups, sizes: [10, 20, 50], pAct: 'up', sAct: 'ups' })}`;
 }
