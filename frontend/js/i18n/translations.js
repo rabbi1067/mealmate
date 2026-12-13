@@ -581,6 +581,7 @@ export const T = {
   signinBusy: ['Signing in…', 'সাইন ইন হচ্ছে…'],
   signupBusy: ['Creating account…', 'অ্যাকাউন্ট খোলা হচ্ছে…'],
   wakingServer: ['Waking up server…', 'সার্ভার চালু হচ্ছে…'],
+  restoringSession: ['Restoring session…', 'সেশন লোড হচ্ছে…'],
   sendBusy: ['Sending code…', 'কোড পাঠানো হচ্ছে…'],
   resetBusy: ['Resetting password…', 'পাসওয়ার্ড রিসেট হচ্ছে…'],
   saveBusy: ['Saving…', 'সেভ হচ্ছে…'],

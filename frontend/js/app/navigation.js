@@ -10,6 +10,9 @@ export function go(f) {
   S.um = false;
   S.wsh = {};
   S.mm = false;
+  try {
+    if (S.user && S.page) sessionStorage.setItem('mealmate-page', S.page);
+  } catch (e) {}
   if (hasBootstrap(S.month)) {
     S.loading = false;
     S.apiErr = '';

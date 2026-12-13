@@ -161,11 +161,18 @@ export function registerEvents() {
             refreshBootstrap(S.month)
               .then(() => {
                 S.loading = false;
+                S.restoring = false;
                 draw();
               })
               .catch((e) => {
                 S.loading = false;
-                S.apiErr = e.message || 'Error';
+                if (e.status === 401 || e.status === 403) {
+                  S.restoring = false;
+                  S.user = 0;
+                  S.apiErr = '';
+                } else {
+                  S.apiErr = e.message || 'Error';
+                }
                 draw();
               });
           }

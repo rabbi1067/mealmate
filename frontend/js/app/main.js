@@ -15,11 +15,18 @@ import { g } from '../core/utils.js';
 import { t } from '../i18n/i18n.js';
 import { loginV, openReset, registerAuthValidation } from '../pages/auth.js';
 import { lbV } from '../pages/slips.js';
-import { S, cu } from '../state/store.js';
+import { S, cu, setMonth } from '../state/store.js';
 import '../core/downloads.js';
 
 export function setupV() {
   return `<div class="auth"><div class="hr" style="justify-content:flex-end;margin-bottom:4px">${tools()}</div><div class="brand brandstack">${logoImg('stacked')}</div><div class="card apierr" role="alert"><h3>${t('setupT')}</h3><p>${t('setupM')}</p><p><code>window.MEALMATE_API_BASE</code></p></div></div>`;
+}
+
+function restoringV() {
+  if (S.apiErr) {
+    return `<div class="auth"><div class="brand brandstack">${logoImg('stacked')}</div>${apiErrV()}<p class="sm" style="text-align:center;margin-top:16px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`;
+  }
+  return `<div class="auth"><div class="brand brandstack">${logoImg('stacked')}</div><div class="card" style="text-align:center;padding:36px 24px"><span class="spin" aria-hidden="true" style="width:24px;height:24px;border-width:2.5px;display:inline-block;margin-bottom:14px"></span><p class="mu" style="margin:0;font-size:15px">${t('restoringSession')}</p></div></div>`;
 }
 
 function renderApp() {
@@ -35,7 +42,9 @@ function renderApp() {
       ? cu()
         ? shell(page())
         : `<div class="login">${apiErrV()}<p style="text-align:center;margin-top:14px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`
-      : loginV()) +
+      : S.restoring
+        ? restoringV()
+        : loginV()) +
     modalV() +
     lbV() +
     mailV();
@@ -54,16 +63,28 @@ setResetOpener(openReset);
 registerEvents();
 registerAuthValidation();
 clearApiData();
+const restoring = apiMode && hasSession();
+if (restoring) {
+  S.restoring = true;
+  try {
+    const savedPage = sessionStorage.getItem('mealmate-page');
+    const savedMonth = sessionStorage.getItem('mealmate-month');
+    if (savedPage) S.page = savedPage;
+    if (savedMonth && /^\d{4}-\d{2}$/.test(savedMonth)) setMonth(savedMonth);
+  } catch (e) {}
+}
 draw();
-if (apiMode && hasSession()) {
+if (restoring) {
   (async () => {
     try {
       await refreshBootstrap(S.month);
+      S.restoring = false;
       loginToasts(S.user);
     } catch (e) {
-      if (e.status === 401) {
+      if (e.status === 401 || e.status === 403) {
         clearTokens();
         S.user = 0;
+        S.restoring = false;
         S.apiErr = '';
       } else S.apiErr = e.message || 'Error';
     }

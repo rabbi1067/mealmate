@@ -108,6 +108,26 @@ async function _raw(path, opts, auth) {
   }
   return data;
 }
+let _refreshPromise = null;
+async function _refreshSession() {
+  if (_refreshPromise) return _refreshPromise;
+  const rt = _refreshTok();
+  if (!rt) throw new Error('No refresh token');
+  _refreshPromise = _raw(
+    '/api/auth/refresh',
+    { method: 'POST', body: { refreshToken: rt } },
+    false,
+  )
+    .then((d) => {
+      _tok(d.accessToken, d.refreshToken || rt);
+      return d;
+    })
+    .finally(() => {
+      _refreshPromise = null;
+    });
+  return _refreshPromise;
+}
+
 export async function apiFetch(path, opts) {
   try {
     return await _raw(path, opts);
@@ -116,20 +136,23 @@ export async function apiFetch(path, opts) {
     const rt = _refreshTok();
     if (!rt) throw e;
     try {
-      const d = await _raw(
-        '/api/auth/refresh',
-        { method: 'POST', body: { refreshToken: rt } },
-        false,
-      );
-      _tok(d.accessToken, d.refreshToken || rt);
+      await _refreshSession();
     } catch (e2) {
-      _tok('', '');
-      if (typeof S !== 'undefined') S.user = 0;
-      throw e;
+      // Only wipe tokens when the refresh token itself was rejected (401/403),
+      // never on transient network/timeout errors during a hard refresh.
+      if (!e2.status || e2.status === 401 || e2.status === 403) {
+        if (e2.status === 401 || e2.status === 403) {
+          _tok('', '');
+          if (typeof S !== 'undefined') S.user = 0;
+        }
+      }
+      throw e2.status ? e2 : e;
     }
     return _raw(path, opts);
   }
 }
+
+export const getRefreshToken = _refreshTok;
 
 export const hasSession = () => !!(_access || _refreshTok());
 export const setTokens = _tok;

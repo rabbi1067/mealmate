@@ -1,7 +1,7 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
 import { clearApiData, refreshBootstrap } from './bootstrap.js';
-import { apiFetch, setTokens } from './client.js';
+import { apiFetch, getRefreshToken, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
 import { CUR, PREV } from '../core/calendar.js';
@@ -121,7 +121,16 @@ export async function apiChangePw(v) {
   }
 }
 export const apiLogout = () => {
+  const rt = getRefreshToken();
+  if (rt) {
+    apiFetch('/api/auth/logout', { method: 'POST', body: { refreshToken: rt } }).catch(() => {});
+  }
   setTokens('', '');
+  try {
+    sessionStorage.removeItem('mealmate-page');
+    sessionStorage.removeItem('mealmate-month');
+  } catch (e) {}
   clearApiData();
+  S.restoring = false;
   S.apiErr = '';
 };
