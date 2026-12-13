@@ -40,6 +40,14 @@ public class Dao {
         return q.getResultList();
     }
 
+    /** Bounded JPQL query with SQL LIMIT via setMaxResults. */
+    public <T> List<T> queryLimit(Class<T> type, String jpql, int maxResults, Object... params) {
+        TypedQuery<T> q = em.createQuery(jpql, type);
+        for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
+        q.setMaxResults(maxResults);
+        return q.getResultList();
+    }
+
     public <T> T one(Class<T> type, String jpql, Object... params) {
         List<T> r = query(type, jpql, params);
         return r.isEmpty() ? null : r.get(0);

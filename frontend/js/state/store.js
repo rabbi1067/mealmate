@@ -25,6 +25,7 @@ const _pref = (k, allowed, fb) => {
 export const S = {
   lang: _pref('mealmate-lang', ['en', 'bn'], 'en'),
   theme: _pref('mealmate-theme', ['light', 'dark'], 'light'),
+  sbMin: _pref('mealmate-sb-min', ['1', '0'], '0') === '1',
   user: 0,
   page: 'dash',
   y: CURY,

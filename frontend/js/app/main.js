@@ -100,3 +100,16 @@ if (window.claude && window.claude.use)
       if (d && d.save) S.dl = d;
     })
     .catch(() => {});
+
+/* Keep Render warm while an authenticated tab is actively open. */
+if (apiMode) {
+  setInterval(() => {
+    if (S.user && document.visibilityState === 'visible') {
+      fetch(window.MEALMATE_API_BASE.replace(/\/+$/, '') + '/api/health', {
+        method: 'GET',
+        mode: 'cors',
+        cache: 'no-store',
+      }).catch(() => {});
+    }
+  }, 600000);
+}

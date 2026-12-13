@@ -40,7 +40,18 @@
   padding: 11px 20px;
 }
 
-/* ---- header: title never overlaps logo/controls ---- */
+/* ---- sticky header across all pages & roles ---- */
+.hd {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  margin: -30px -40px 24px;
+  padding: 18px 40px 14px;
+  border-bottom: 1px solid var(--ln);
+}
 .hd > * {
   min-width: 0;
 }
@@ -55,8 +66,89 @@
   text-overflow: ellipsis;
 }
 
+/* ---- collapsible desktop sidebar + bottom logout ---- */
+@media (min-width: 901px) {
+  aside {
+    transition:
+      width 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+      padding 0.2s ease;
+  }
+  .sb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px 14px;
+  }
+  .sb-top .logo {
+    padding: 0 6px;
+    min-width: 0;
+    flex: 1;
+  }
+  .sb-tog {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid var(--ln);
+    background: var(--bg);
+    color: var(--mu);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    transition:
+      background 0.15s ease,
+      color 0.15s ease;
+  }
+  .sb-tog:hover {
+    background: var(--g);
+    color: var(--gt);
+  }
+  .sb-tog svg.i {
+    width: 17px;
+    height: 17px;
+  }
+  aside.min {
+    width: 76px;
+    padding: 20px 10px;
+  }
+  aside.min .sb-top {
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    padding: 0 0 12px;
+  }
+  aside.min .logo {
+    padding: 0;
+    justify-content: center;
+  }
+  aside.min .ngl {
+    font-size: 0;
+    height: 1px;
+    background: var(--ln);
+    margin: 10px 8px;
+    padding: 0;
+    overflow: hidden;
+  }
+  aside.min .nv {
+    justify-content: center;
+    padding: 12px 0;
+  }
+  aside.min .nv .w {
+    display: none;
+  }
+  .nv.out {
+    margin-top: 8px;
+    font-weight: 500;
+  }
+}
+
 /* ---- mobile (<=900px): compact top bar, stacked month controls ---- */
 @media (max-width: 900px) {
+  .sb-top {
+    display: none;
+  }
   main {
     padding: 16px 14px calc(96px + env(safe-area-inset-bottom, 0px));
   }
@@ -65,7 +157,8 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 10px;
-    margin-bottom: 18px;
+    margin: -16px -14px 16px;
+    padding: 12px 14px;
   }
   .logoimg.mhicon {
     grid-column: 1;
@@ -234,6 +327,10 @@
 @media (max-width: 430px) {
   main {
     padding: 14px 12px calc(94px + env(safe-area-inset-bottom, 0px));
+  }
+  .hd {
+    margin: -14px -12px 14px;
+    padding: 10px 12px;
   }
   .ht h1 {
     font-size: 19px;

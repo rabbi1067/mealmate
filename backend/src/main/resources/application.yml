@@ -28,7 +28,7 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
-      minimum-idle: 1
+      minimum-idle: 2
       connection-timeout: 20000
   jpa:
     open-in-view: false

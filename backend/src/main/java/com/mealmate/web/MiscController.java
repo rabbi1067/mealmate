@@ -39,8 +39,8 @@ public class MiscController extends Base {
     @GetMapping("/notifications")
     public Map<String, Object> notifications() {
         AuthPrincipal me = me();
-        List<Notification> list = dao.query(Notification.class,
-                "select e from Notification e where e.userId=?1 order by e.id desc", me.id());
+        List<Notification> list = dao.queryLimit(Notification.class,
+                "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
         long unread = list.stream().filter(n -> n.readAt == null).count();
         return Views.map("notifications", list.stream().limit(100).map(Views::notification).toList(),
                 "unread", unread);
@@ -157,10 +157,10 @@ public class MiscController extends Base {
                 "select e from Payment e where e.month=?1 order by e.id", m);
         Map<String, Object> paid = new java.util.LinkedHashMap<>();
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
-        List<Notification> notifs = dao.query(Notification.class,
-                "select e from Notification e where e.userId=?1 order by e.id desc", me.id());
-        List<Map<String, Object>> logs = dao.query(ActivityLog.class,
-                        "select e from ActivityLog e order by e.id desc").stream()
+        List<Notification> notifs = dao.queryLimit(Notification.class,
+                "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
+        List<Map<String, Object>> logs = dao.queryLimit(ActivityLog.class,
+                        "select e from ActivityLog e order by e.id desc", 500).stream()
                 .filter(e -> AuditService.visibleTo(e, me)).limit(200)
                 .map(e -> Views.activity(e, me)).toList();
 

@@ -146,6 +146,13 @@ export function registerEvents() {
           } catch (e) {}
           draw();
         },
+        sbtog: () => {
+          S.sbMin = !S.sbMin;
+          try {
+            localStorage.setItem('mealmate-sb-min', S.sbMin ? '1' : '0');
+          } catch (e) {}
+          draw();
+        },
         mode: () => {
           if (authState.busy) return;
           S.am = S.am === 'reg' ? 'login' : 'reg';

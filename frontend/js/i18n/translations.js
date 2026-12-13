@@ -588,5 +588,7 @@ export const T = {
   delBusy: ['Deleting…', 'ডিলিট হচ্ছে…'],
   approve: ['Approve', 'অনুমোদন'],
   blocked: ['Blocked', 'ব্লকড'],
+  collapse: ['Collapse sidebar', 'সাইডবার ছোট করুন'],
+  expand: ['Expand sidebar', 'সাইডবার বড় করুন'],
 };
 

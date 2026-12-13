@@ -25,6 +25,8 @@ export const IC = {
   log: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
   users:
     'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 10a3 3 0 1 0 .01 0M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3',
+  chevL: 'M15 18l-6-6 6-6',
+  chevR: 'M9 18l6-6-6-6',
 };
 
 export const ic = (n) => `<svg class="i" viewBox="0 0 24 24"><path d="${IC[n] || ''}"/></svg>`;
