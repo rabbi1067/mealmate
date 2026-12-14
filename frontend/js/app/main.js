@@ -38,6 +38,8 @@ function renderApp() {
     g('root').innerHTML = setupV();
     return;
   }
+  const prevMc = document.querySelector('.mc');
+  const prevScroll = prevMc ? prevMc.scrollTop : 0;
   g('root').innerHTML =
     (S.user
       ? cu()
@@ -57,6 +59,10 @@ function renderApp() {
   }
   if (S.modal && S.modal.after) S.modal.after();
   autoGrow();
+  if (prevScroll) {
+    const nextMc = document.querySelector('.mc');
+    if (nextMc) nextMc.scrollTop = prevScroll;
+  }
 }
 
 setRenderer(renderApp);

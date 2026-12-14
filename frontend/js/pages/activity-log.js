@@ -183,10 +183,21 @@ export function logList() {
         second: '2-digit',
         hour12: true,
       });
-  return `<div class="tw"><table class="rt lg lt"><thead><tr><th>${t('lh')}</th><th>${t('lu')}</th><th>${t('la')}</th><th>${t('target')}</th><th>${t('before')}</th><th>${t('after')}</th><th>${t('lip')} · ${t('ldev')}</th></tr></thead><tbody>${slice.map((l) => {
+  const mobLogs = slice.map((l) => {
+    const dev = shortDevice(l.dev);
+    const hasDiff = (l.b && l.b !== '—') || (l.af && l.af !== '—');
+    const diffHtml = hasDiff
+      ? `<span class="l-diff">${l.b && l.b !== '—' ? `<span class="ch w">${esc(l.b)}</span>` : ''}${l.b && l.b !== '—' && l.af && l.af !== '—' ? ' → ' : ''}${l.af && l.af !== '—' ? `<span class="ch ok">${esc(l.af)}</span>` : ''}</span>`
+      : '';
+    const netLine = showIp(l)
+      ? `${esc(l.ip)}${dev ? ` · ${esc(dev)}` : ''}`
+      : dev ? esc(dev) : '';
+    return `<div class="lcard" data-a="lrow" data-id="${l.id}"><div class="l-top"><div class="l-act"><span class="ch ok">${t(l.m)}</span><span>${esc(l.a)}</span></div><span class="l-time">${dd(l)} · ${tt(l)} · #${bn(l.id)}</span></div><div class="l-mid"><span><b>${esc(l.w)}</b>${l.tg && l.tg !== '—' ? ` → ${esc(l.tg)}` : ''}</span>${diffHtml}</div>${l.rs ? `<div class="mu sm" style="margin-top:4px">${t('reason')}: ${esc(l.rs)}</div>` : ''}${netLine ? `<div class="l-foot"><span>${netLine}</span></div>` : ''}</div>`;
+  }).join('') || `<div class="card es">${t('nodata')}</div>`;
+  return `<div class="tw ldt"><table class="rt lg lt"><thead><tr><th>${t('lh')}</th><th>${t('lu')}</th><th>${t('la')}</th><th>${t('target')}</th><th>${t('before')}</th><th>${t('after')}</th><th>${t('lip')} · ${t('ldev')}</th></tr></thead><tbody>${slice.map((l) => {
     const dev = shortDevice(l.dev);
     return `<tr class="lr" data-a="lrow" data-id="${l.id}"><td data-l="${t('lh')}"><div class="cv2"><span>${dd(l)}</span><div class="mu sm nowrap">${tt(l)} · #${bn(l.id)}</div></div></td><td data-l="${t('lu')}"><div class="cv2"><span>${esc(l.w)}</span>${cu().r === 'super' ? `<div><span class="ch l">${l.r === '—' ? '—' : t(l.r)}</span></div>` : ''}</div></td><td data-l="${t('la')}"><div class="act-in"><span class="ch ok">${t(l.m)}</span><span class="nowrap">${esc(l.a)}</span></div></td><td data-l="${t('target')}"><span class="tg-val" title="${esc(l.tg)}">${esc(l.tg)}</span>${l.rs ? `<div class="mu sm">${t('reason')}: ${esc(l.rs)}</div>` : ''}</td><td data-l="${t('before')}">${dv(l.b, 'b')}</td><td data-l="${t('after')}">${dv(l.af, 'a')}</td><td data-l="${t('lip')}">${showIp(l) ? `<div class="cv2"><span class="nowrap">${esc(l.ip)}</span>${dev ? `<div class="mu sm nowrap" title="${esc(l.dev)}">${esc(dev)}</div>` : ''}</div>` : dev ? `<span class="mu sm nowrap" title="${esc(l.dev)}">${esc(dev)}</span>` : '—'}</td></tr>`;
-  }).join('') || `<tr><td colspan="7" class="es">${t('nodata')}</td></tr>`}</tbody></table></div>${pagerH({ page: cur, total: L.length, size: S.lgps, sizes: [10, 25, 50, 100], pAct: 'lgp', sAct: 'lgps' })}`;
+  }).join('') || `<tr><td colspan="7" class="es">${t('nodata')}</td></tr>`}</tbody></table></div><div class="lmob">${mobLogs}</div>${pagerH({ page: cur, total: L.length, size: S.lgps, sizes: [10, 25, 50, 100], pAct: 'lgp', sAct: 'lgps' })}`;
 }
 
 export function logV() {
