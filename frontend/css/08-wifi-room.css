@@ -263,16 +263,23 @@
 }
 .wfc {
   display: flex;
-  gap: 30px;
+  gap: 28px;
   align-items: center;
-  padding: 28px;
+  padding: 24px 28px;
+}
+.wfq-col {
+  flex: none;
+  width: 224px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 .wfq {
-  flex: none;
-  width: 236px;
+  width: 100%;
   background: #fff;
   border-radius: 18px;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--ln);
   box-shadow: var(--sh);
 }
@@ -324,20 +331,72 @@
   font-size: 15px;
 }
 .wfs {
-  margin-top: 14px;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--mu);
+  text-align: center;
+  font-weight: 500;
+}
+.wffoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--ln);
+}
+.wfupd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  min-width: 0;
+}
+.wfupd .k {
+  color: var(--mu);
+  font-weight: 500;
+}
+.wfdate {
+  color: var(--tx);
+  font-weight: 500;
+}
+.wfact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 @media (max-width: 700px) {
   .wfc {
     flex-direction: column;
     align-items: stretch;
-    padding: 20px;
-    gap: 20px;
+    padding: 18px;
+    gap: 16px;
   }
-  .wfq {
-    width: min(270px, 100%);
+  .wfq-col {
+    width: min(240px, 100%);
     align-self: center;
+  }
+  .wfn {
+    font-size: 23px;
+  }
+  .wffoot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .wfupd {
+    justify-content: space-between;
+  }
+  .wfact {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .wfact .btn {
+    justify-content: center;
+    width: 100%;
   }
   .nv {
     padding: 6px 1px !important;

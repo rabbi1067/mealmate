@@ -65,12 +65,12 @@ export function wifiCard(w) {
   const adm = cu().r === 'super',
     qr = wifiQr(w),
     sh = !!S.wsh[w.id],
-    by = uf(w.u);
-  return `<div class="card wfc"><div class="wfq">${qr || `<div class="es" style="padding:40px 10px">${t('wfqrfail')}</div>`}</div><div class="wfd"><div class="ch2" style="align-items:flex-start;margin-bottom:6px"><div style="min-width:0"><div class="mu sm">${t('wfname')}</div><div class="wfn">${esc(w.ssid)}</div></div>${adm ? `<span class="hr" style="gap:6px;flex:none">${ico('wfedit', w.id, t('edit'), '✎')}${ico('wfdel', w.id, t('delete'), '✕')}</span>` : ''}</div>
+    by = uf(w.u),
+    qrBox = qr || `<div class="es" style="padding:52px 10px"><span class="spin" aria-hidden="true"></span></div>`;
+  return `<div class="card wfc"><div class="wfq-col"><div class="wfq">${qrBox}</div><div class="wfs">${t('wfscan')}</div></div><div class="wfd"><div class="ch2" style="align-items:flex-start;margin-bottom:6px"><div style="min-width:0"><div class="mu sm">${t('wfname')}</div><div class="wfn">${esc(w.ssid)}</div></div>${adm ? `<span class="hr" style="gap:6px;flex:none">${ico('wfedit', w.id, t('edit'), '✎')}${ico('wfdel', w.id, t('delete'), '✕')}</span>` : ''}</div>
 <div class="kv2"><div><span class="k">${t('wfsec')}</span><span><span class="ch l">${secL(w.sec)}</span>${w.hidden ? ` <span class="ch w">${t('wfhid')}</span>` : ''}</span></div>
-<div><span class="k">${t('wfpw')}</span>${w.sec === 'nopass' ? `<span class="mu">${t('wfopenn')}</span>` : `<span class="wfpr"><span class="wfp">${sh ? esc(w.pw) : '••••••••••'}</span><button type="button" class="ib2" data-a="wfeye" data-id="${w.id}" title="${t(sh ? 'wfhide' : 'wfshow')}" aria-label="${t(sh ? 'wfhide' : 'wfshow')}">${ic(sh ? 'eyeoff' : 'eye')}</button><button type="button" class="ib2" data-a="wfcp" data-id="${w.id}" data-k="pw" title="${t('wfcopy')}" aria-label="${t('wfcopy')}">${ic('copy')}</button></span>`}</div>
-<div><span class="k">${t('wfby')}</span><span class="mu">${by ? esc(by.n) + ' · ' : ''}${bn(dOnly(w.ut || w.ts))} · ${fmtTm(w.ut || w.ts)}</span></div></div>
-<div class="wfs">${t('wfscan')}</div><div class="hr" style="margin-top:14px"><button class="btn g s" data-a="wfdl" data-id="${w.id}">⬇ ${t('wfpng')}</button><button class="btn g s" data-a="wfcp" data-id="${w.id}" data-k="ssid">${ic('copy')} ${t('wfname').split(' (')[0]}</button></div></div></div>`;
+<div><span class="k">${t('wfpw')}</span>${w.sec === 'nopass' ? `<span class="mu">${t('wfopenn')}</span>` : `<span class="wfpr"><span class="wfp">${sh ? esc(w.pw) : '••••••••••'}</span><button type="button" class="ib2" data-a="wfeye" data-id="${w.id}" title="${t(sh ? 'wfhide' : 'wfshow')}" aria-label="${t(sh ? 'wfhide' : 'wfshow')}">${ic(sh ? 'eyeoff' : 'eye')}</button><button type="button" class="ib2" data-a="wfcp" data-id="${w.id}" data-k="pw" title="${t('wfcopy')}" aria-label="${t('wfcopy')}">${ic('copy')}</button></span>`}</div></div>
+<div class="wffoot"><div class="wfupd"><span class="k">${t('wfby')}</span><span class="wfdate">${by ? esc(by.n) + ' · ' : ''}${bn(dOnly(w.ut || w.ts))} · ${fmtTm(w.ut || w.ts)}</span></div><div class="wfact"><button class="btn g s" data-a="wfdl" data-id="${w.id}">⬇ ${t('wfpng')}</button><button class="btn g s" data-a="wfcp" data-id="${w.id}" data-k="ssid">${ic('copy')} ${t('wfname').split(' (')[0]}</button></div></div></div></div>`;
 }
 
 export function wifiV() {
