@@ -25,8 +25,6 @@ export const logoImg = (kind, cls) => {
   kind = kind || 'h';
   if (kind === 'icon')
     return `<img class="logoimg logoicon ${cls || ''}" src="assets/mealmate-icon.svg" alt="MealMate" data-fb="${cls || ''}">`;
-  if (kind === 'h')
-    return `<span class="logop logoh ${cls || ''}"><img class="logoimg logoicon" src="assets/mealmate-icon.svg" alt="MealMate" data-fb="logoicon"><span class="logoword"><b>Meal<em>Mate</em></b><small>ENGINEER BROTHERS</small></span></span>`;
   const v = LOGO[kind] || LOGO.h;
   return `<span class="logop ${cls || ''}"><img class="logoimg logo-light" src="${v[0]}" alt="MealMate — Engineer Brothers" data-fb="logo-light"><img class="logoimg logo-dark" src="${v[1]}" alt="" aria-hidden="true" data-fb="logo-dark"></span>`;
 };

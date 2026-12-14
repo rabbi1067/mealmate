@@ -88,75 +88,8 @@ main {
   text-overflow: ellipsis;
 }
 
-svg.i {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.8;
-}
-.logop.logoh {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  line-height: 1;
-}
-.logop.logoh .logoimg.logoicon {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  flex: none;
-}
-.logoword {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.logoword b {
-  font:
-    700 18px/1.05 'Playfair Display',
-    Georgia,
-    serif;
-  color: var(--gt);
-  letter-spacing: -0.01em;
-}
-.logoword b em {
-  font-style: normal;
-  color: #e8694d;
-}
-.logoword small {
-  margin-top: 2px;
-  font:
-    700 8.5px/1.1 'Plus Jakarta Sans',
-    system-ui,
-    sans-serif;
-  letter-spacing: 0.13em;
-  color: var(--mu);
-  white-space: nowrap;
-}
-:root[data-theme='dark'] .logoword b {
-  color: #f7f1e8;
-}
-:root[data-theme='dark'] .logoword b em {
-  color: #f28b72;
-}
-:root[data-theme='dark'] .logoword small {
-  color: #b7b0a2;
-}
-
 /* ---- collapsible desktop sidebar + bottom logout ---- */
 @media (min-width: 901px) {
-  aside {
-    padding: 14px 12px;
-    gap: 1px;
-  }
-  .ngl {
-    padding: 10px 11px 4px;
-    font-size: 10.5px;
-  }
-  aside .nv {
-    padding: 8px 11px;
-    gap: 10px;
-    font-size: 14px;
-  }
   .ht-top {
     display: flex;
     align-items: center;
@@ -179,7 +112,7 @@ svg.i {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 0 4px 10px;
+    padding: 0 4px 14px;
   }
   .sb-top .logo {
     padding: 0 6px;
