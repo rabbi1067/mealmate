@@ -96,7 +96,7 @@ export function chartsV0(c) {
   const tb = c.rows
     .map(
       (r) =>
-        `<tr><td data-l="${t('name')}">${esc(r.u.n)}</td><td data-l="${t('ml')}">${mf(r.tm)}</td><td data-l="${t('avgmd')}">${fx(r.tm / el)}</td><td data-l="${t('spent')}">${fx(r.sp, 0)}</td><td data-l="${t('cost')}">${fx(r.mc, 0)}</td><td data-l="${t('paid')}">${fx(r.paid, 0)}</td><td data-l="${t('bal')}" class="${r.due > 0 ? 'pw' : 'ok2'}">${fx(r.due, 0)}</td></tr>`,
+        `<tr><td data-l="${t('name')}">${esc(r.u.n)}</td><td data-l="${t('ml')}">${mf(r.tm)}</td><td data-l="${t('avgmd')}">${mf(r.tm / el)}</td><td data-l="${t('spent')}">${fx(r.sp, 0)}</td><td data-l="${t('cost')}">${fx(r.mc, 0)}</td><td data-l="${t('paid')}">${fx(r.paid, 0)}</td><td data-l="${t('bal')}" class="${r.due > 0 ? 'pw' : 'ok2'}">${fx(r.due, 0)}</td></tr>`,
     )
     .join('');
   const cd = (ti, body, extra) =>

@@ -57,6 +57,7 @@ export const T = {
   gets: ['Gets back', 'পাবে'],
   owes: ['Owes', 'দিবে'],
   settled: ['Settled', 'পরিশোধিত'],
+  nodues: ['No dues', 'বাকি নেই'],
   pdm: ['Per day meals', 'দৈনিক মিল'],
   formula: ['Meal rate = Total cost ÷ Total meals', 'মিল রেট = মোট খরচ ÷ মোট মিল'],
   mealhint: [

@@ -9,7 +9,7 @@ import { fdl, fmtT, fmtTm, fx, mf } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { esc, pad, sum } from '../core/utils.js';
 import { log, rl, visLog } from '../domain/activity.js';
-import { calc, fcast } from '../domain/calc.js';
+import { balStatus, calc, fcast } from '../domain/calc.js';
 import { locked, mState, stS } from '../domain/month-state.js';
 import { bn, t } from '../i18n/i18n.js';
 import { MN } from '../i18n/months.js';
@@ -115,14 +115,15 @@ export function dashA(c) {
     ? `<div class="alr">${al.map((a) => `<div class="al ${a[0]}" ${a[2] ? `data-a="nav" data-p="${a[2]}"` : ''}>${a[0] === 'd' ? '⚠' : '●'} <span>${a[1]}</span></div>`).join('')}</div>`
     : '';
   const fcC = `<div class="card fl"><div class="ch2"><h3>${t(isC ? 'fc' : 'mres')}</h3>${isC ? `<span class="ch l">${t('fday').replace('{a}', bn(f.el)).replace('{b}', bn(D))}</span>` : ''}</div><div class="big">${fx(f.pR)}</div><div class="mu sm">${t(isC ? 'fcr' : 'rate')}${dl != null ? ` · <span class="${dl > 0 ? 'pw' : 'ok2'}">${dl > 0 ? '▲' : '▼'} ${bn(Math.abs(dl).toFixed(1))}% ${t('vslast')}</span>` : ''}</div>
-<div class="st" style="margin-top:18px"><div><small>${t(isC ? 'fcc' : 'tcost')}</small>${fx(f.pC, 0)}</div><div><small>${t(isC ? 'fcm' : 'tmeals')}</small>${fx(f.pM, 0)}</div></div>${isC ? `<div class="mu sm" style="margin-top:auto;padding-top:16px">${t('conf' + f.cf)}</div>` : ''}</div>`;
+<div class="st" style="margin-top:18px"><div><small>${t(isC ? 'fcc' : 'tcost')}</small>${fx(f.pC, 0)}</div><div><small>${t(isC ? 'fcm' : 'tmeals')}</small>${mf(f.pM)}</div></div>${isC ? `<div class="mu sm" style="margin-top:auto;padding-top:16px">${t('conf' + f.cf)}</div>` : ''}</div>`;
   const bC = `<div class="card fl"><div class="ch2"><h3>${t('bud')}</h3>${me.r === 'super' ? `<button class="btn g s" data-a="budset">${t('budset')}</button>` : ''}</div><div class="big">${fx(B, 0)}</div><div class="mu sm">${t('spent')}: ${fx(c.cost, 0)} · ${bn(Math.round(pct))}%</div>
 <div class="bgt"><i style="width:${Math.min(100, pct)}%;background:${pct > 100 ? 'var(--bd)' : pct >= 80 ? '#c49a1c' : 'var(--gt)'}"></i>${isC ? `<u style="left:${pace}%" title="${t('bpace')}"></u>` : ''}</div><div class="bm ${bm[0]}" style="margin-top:auto;padding-top:16px">${bm[1]}</div></div>`;
   const lC = `<div class="card fl"><div class="ch2"><h3>${t('lockc')}</h3>${me.r === 'super' ? `<button class="btn g s" data-a="cdset">${t('cfgset')}</button>` : ''}</div><div class="big" style="font-size:34px">${stS(m)}</div><div class="mu sm">${mState(m).s === 'open' ? '' : fdl(nx(m), CFG.closeDay)}</div><div class="st" style="margin-top:18px"><div><small>${t('cday')}</small>${t(CFG.closeDay === 1 ? 'd1' : 'd2')}</div><div><small>${t('status')}</small>${stS(m)}</div></div><div class="mu sm" style="margin-top:auto;padding-top:16px">${t('cdayh')}</div></div>`;
   const R = c.rows
     .map((r) => {
-      const pc = r.mc > 0 ? Math.min(100, (r.paid / r.mc) * 100) : r.paid > 0 ? 100 : 0;
-      return `<div class="rw"><span class="av-w">${av(r.u)}</span><div class="gr"><div>${esc(r.u.n)}${r.u.s === 'blocked' ? ` <span class="ch w">${t('blocked')}</span>` : ''}</div><div class="mu sm">${t('ml')} ${mf(r.tm)} · ${t('cost')} ${fx(r.mc, 0)} · ${t('paid')} ${fx(r.paid, 0)}</div><div class="pb"><i style="width:${pc}%"></i></div></div><span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled')}</span></div>`;
+      const pc = r.mc > 0 ? Math.min(100, (r.paid / r.mc) * 100) : r.paid > 0 ? 100 : 0,
+        bs = balStatus(r.due, r.mc, r.paid);
+      return `<div class="rw"><span class="av-w">${av(r.u)}</span><div class="gr"><div>${esc(r.u.n)}${r.u.s === 'blocked' ? ` <span class="ch w">${t('blocked')}</span>` : ''}</div><div class="mu sm">${t('ml')} ${mf(r.tm)} · ${t('cost')} ${fx(r.mc, 0)} · ${t('paid')} ${fx(r.paid, 0)}</div><div class="pb"><i style="width:${pc}%"></i></div></div><span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span></div>`;
     })
     .join('');
   const RB =
@@ -197,7 +198,7 @@ export function dashM(c) {
     bar2 = '';
   if (!isC) {
     big = `<div class="big ${owe ? 'pw' : 'ok2'}">${fx(Math.abs(due), 0)}</div>`;
-    sub = owe ? t('owes') : due < -0.5 ? t('gets') : t('settled');
+    sub = t(balStatus(due, r.mc, r.paid).kind);
     rows = [
       [t('ml'), mf(r.tm)],
       [t('cost'), fx(r.mc, 0)],
@@ -258,10 +259,10 @@ export function dashM(c) {
         .join('') || `<div class="es">${t('nnone')}</div>`;
   return (
     al +
-    `<div class="kg">${kpi('g', t('myml'), mf(r.tm), 'sheet', t('rate') + ': ' + fx(c.rate))}${kpi('p', t('mycost'), fx(r.mc, 0), 'chart')}${kpi('l', t('mypaid'), fx(r.paid, 0), 'cart')}${kpi('n', t('mybal'), fx(Math.abs(due), 0), 'users', owe ? t('owes') : due < -0.5 ? t('gets') : t('settled'))}</div>
+    `<div class="kg">${kpi('g', t('myml'), mf(r.tm), 'sheet', t('rate') + ': ' + fx(c.rate))}${kpi('p', t('mycost'), fx(r.mc, 0), 'chart')}${kpi('l', t('mypaid'), fx(r.paid, 0), 'cart')}${kpi('n', t('mybal'), fx(Math.abs(due), 0), 'users', t(balStatus(due, r.mc, r.paid).kind))}</div>
 <div class="g2e"><div class="card fl"><div class="ch2"><h3>${t('runway')}</h3>${isC ? `<span class="ch l">${t('fday').replace('{a}', bn(f.el)).replace('{b}', bn(D))}</span>` : ''}</div>${big}<div class="mu" style="margin:2px 0 16px">${sub}</div>${bar2}<div class="kv" style="margin-top:auto">${rows.map((x) => `<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div></div>
 <div class="card fl"><div class="ch2"><h3>${t('mypay')}</h3>${locked(S.month) ? '' : `<button class="btn s" data-a="paid" data-u="${me.id}">+ ${t('payadd')}</button>`}</div><div class="st"><div><small>${t('paid')}</small>${fx(r.paid, 0)}</div><div><small>${t('cost')}</small>${fx(r.mc, 0)}</div><div><small>${t('projc')}</small>${fx(proj, 0)}</div><div><small>${t('due')}</small><span class="${owe ? 'pw' : 'ok2'}">${fx(due, 0)}</span></div></div><div class="pb"><i style="width:${pc}%"></i></div>
-<div class="kv" style="margin-top:auto;padding-top:18px"><div><span>${t('tmeals')}</span><b>${fx(c.T)}</b></div><div><span>${t('rate')}</span><b>${fx(c.rate)}</b></div><div><span>${t('tcost')}</span><b>${fx(c.cost, 0)}</b></div></div></div></div>
+<div class="kv" style="margin-top:auto;padding-top:18px"><div><span>${t('tmeals')}</span><b>${mf(c.T)}</b></div><div><span>${t('rate')}</span><b>${fx(c.rate)}</b></div><div><span>${t('tcost')}</span><b>${fx(c.cost, 0)}</b></div></div></div></div>
 <div class="g3e"><div class="card fl"><div class="ch2"><h3>${t('mymeals')}</h3></div><div class="grow">${bar(
       my,
       my.map((_, i) => bn(i + 1)),

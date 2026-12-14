@@ -94,6 +94,13 @@ export function calc(m) {
   };
 }
 
+export function balStatus(due, cost, paid) {
+  if (due > 0.5) return { cls: 'w', kind: 'owes', amt: due };
+  if (due < -0.5) return { cls: 'ok', kind: 'gets', amt: -due };
+  if ((cost || 0) <= 0.005 && (paid || 0) <= 0.005) return { cls: 'l', kind: 'nodues', amt: 0 };
+  return { cls: 'ok', kind: 'settled', amt: 0 };
+}
+
 export function fcast(c, m) {
   const D = c.D;
   let el = 0;

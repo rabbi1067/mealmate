@@ -4,8 +4,10 @@ import { bn } from '../i18n/i18n.js';
 import { MF, MN } from '../i18n/months.js';
 import { S } from '../state/store.js';
 
-export const fx = (n, d = 2) =>
-  bn((+n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+export const fx = (n, d = 2) => {
+  const v = +n || 0;
+  return (v < 0 ? '-' : '') + '৳' + bn(Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
+};
 export const mf = (x) => bn(+(+x).toFixed(2));
 
 export const MEN = MN[0],

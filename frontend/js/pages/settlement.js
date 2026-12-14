@@ -8,7 +8,7 @@ import { fdl, fmtD, fmtTm, fx, mf, mfull } from '../core/format.js';
 import { ensureLibs } from '../core/libs.js';
 import { esc, sum } from '../core/utils.js';
 import { log } from '../domain/activity.js';
-import { calc } from '../domain/calc.js';
+import { balStatus, calc } from '../domain/calc.js';
 import { bn, t } from '../i18n/i18n.js';
 import { S, bz, cu, isAdm, uname } from '../state/store.js';
 
@@ -22,15 +22,15 @@ export function stmtInner(c) {
     )
     .join('');
   const st = c.rows
-    .map(
-      (r) =>
-        `<tr><td>${esc(r.u.n)}</td><td>${mf(r.tm)}</td><td>${fx(r.mc)}</td><td>${fx(r.sp, 0)}</td><td>${fx(r.paid, 0)}</td><td class="${r.due > 0.5 ? 'po' : 'pg'}">${fx(Math.abs(r.due))}</td><td>${r.due > 0.5 ? t('owes') : r.due < -0.5 ? t('gets') : t('settled')}</td></tr>`,
-    )
+    .map((r) => {
+      const bs = balStatus(r.due, r.mc, r.paid);
+      return `<tr><td>${esc(r.u.n)}</td><td>${mf(r.tm)}</td><td>${fx(r.mc)}</td><td>${fx(r.sp, 0)}</td><td>${fx(r.paid, 0)}</td><td class="${r.due > 0.5 ? 'po' : 'pg'}">${fx(Math.abs(r.due))}</td><td>${t(bs.kind)}</td></tr>`;
+    })
     .join('');
   return `<div class="ph"><div>${paperLogo()}<div class="pm">${t('stmt')}</div></div><div style="text-align:right"><b style="font-size:18px">${mfull(m)}</b><div class="pm">${t('gen')} ${fmtD(Date.now())} · ${esc(cu().n)}</div></div></div>
-<div class="pk"><div><small>${t('mbtot')}</small><b>${fx(c.bs, 0)}</b></div><div><small>${t('bigtot')}</small><b>${fx(c.bg, 0)}</b></div><div><small>${t('gtot')}</small><b>${fx(c.cost, 0)}</b></div><div><small>${t('tmeals')}</small><b>${fx(c.T)}</b></div><div><small>${t('rate')}</small><b>${fx(c.rate)}</b></div><div><small>${t('coll')}</small><b>${fx(c.paid, 0)}</b></div></div>
+<div class="pk"><div><small>${t('mbtot')}</small><b>${fx(c.bs, 0)}</b></div><div><small>${t('bigtot')}</small><b>${fx(c.bg, 0)}</b></div><div><small>${t('gtot')}</small><b>${fx(c.cost, 0)}</b></div><div><small>${t('tmeals')}</small><b>${mf(c.T)}</b></div><div><small>${t('rate')}</small><b>${fx(c.rate)}</b></div><div><small>${t('coll')}</small><b>${fx(c.paid, 0)}</b></div></div>
 <h4>${t('bazp')}</h4><div class="po2"><table class="pt"><thead><tr><th>${t('mem')}</th><th>${t('entries')}</th><th>${t('amount')}</th></tr></thead><tbody>${bzr}</tbody><tfoot><tr><td colspan="2">${t('mbtot')}</td><td>${fx(c.bs, 0)}</td></tr><tr><td colspan="2">${t('bigtot')}</td><td>${fx(c.bg, 0)}</td></tr><tr><td colspan="2">${t('gtot')}</td><td>${fx(c.cost, 0)}</td></tr></tfoot></table></div>
-<h4>${t('setp')}</h4><div class="po2 mxt"><table class="pt dense"><thead><tr><th>${t('mem')}</th><th>${t('ml')}</th><th>${t('cost')}</th><th>${t('spent')}</th><th>${t('paid')}</th><th>${t('bal')}</th><th>${t('status')}</th></tr></thead><tbody>${st}</tbody><tfoot><tr><td>${t('tot')}</td><td>${mf(c.T)}</td><td>${fx(c.cost)}</td><td>${fx(c.bs, 0)}</td><td>${fx(c.paid, 0)}</td><td>${fx(Math.abs(net))}</td><td>${net > 0.5 ? t('owes') : net < -0.5 ? t('gets') : t('settled')}</td></tr></tfoot></table></div><div class="mxm">${c.rows.map((r) => `<div class="mxr"><div class="mxh"><b>${esc(r.u.n)}</b><span><span class="pm">${t('cost')}</span> <b>${fx(r.mc)}</b></span></div><div class="pm">${t('ml')} ${mf(r.tm)} · ${t('spent')} ${fx(r.sp, 0)}</div><div class="mxf"><span>${t('paid')} ${fx(r.paid, 0)}</span><span class="${r.due > 0.5 ? 'po' : 'pg'}">${r.due > 0.5 ? t('owes') : r.due < -0.5 ? t('gets') : t('settled')} ${fx(Math.abs(r.due))}</span></div></div>`).join('')}</div>`;
+<h4>${t('setp')}</h4><div class="po2 mxt"><table class="pt dense"><thead><tr><th>${t('mem')}</th><th>${t('ml')}</th><th>${t('cost')}</th><th>${t('spent')}</th><th>${t('paid')}</th><th>${t('bal')}</th><th>${t('status')}</th></tr></thead><tbody>${st}</tbody><tfoot><tr><td>${t('tot')}</td><td>${mf(c.T)}</td><td>${fx(c.cost)}</td><td>${fx(c.bs, 0)}</td><td>${fx(c.paid, 0)}</td><td>${fx(Math.abs(net))}</td><td>${t(balStatus(net, c.cost, c.paid).kind)}</td></tr></tfoot></table></div><div class="mxm">${c.rows.map((r) => `<div class="mxr"><div class="mxh"><b>${esc(r.u.n)}</b><span><span class="pm">${t('cost')}</span> <b>${fx(r.mc)}</b></span></div><div class="pm">${t('ml')} ${mf(r.tm)} · ${t('spent')} ${fx(r.sp, 0)}</div><div class="mxf"><span>${t('paid')} ${fx(r.paid, 0)}</span><span class="${r.due > 0.5 ? 'po' : 'pg'}">${t(balStatus(r.due, r.mc, r.paid).kind)} ${fx(Math.abs(r.due))}</span></div></div>`).join('')}</div>`;
 }
 
 export function indInner(c, uid) {
@@ -48,7 +48,7 @@ export function indInner(c, uid) {
         ? `${t('owes')} ${fx(bal)}`
         : bal < -0.5
           ? `${t('gets')} ${fx(-bal)}`
-          : t('settled');
+          : t(balStatus(bal, r.mc, r.paid).kind);
   const rows =
     es
       .map(
@@ -150,8 +150,10 @@ export function stmtV() {
   const mn = mfull(m),
     row = (v, name, ava, chip) =>
       `<button class="sl-i ${S.sv == v ? 'on' : ''}" data-a="sv" data-v="${v}">${ava}<span class="gr"><b style="font-weight:500">${esc(name)}</b></span>${chip}</button>`,
-    chip = (r) =>
-      `<span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled')}</span>`,
+    chip = (r) => {
+      const bs = balStatus(r.due, r.mc, r.paid);
+      return `<span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span>`;
+    },
     list =
       row(
         'all',
@@ -161,6 +163,6 @@ export function stmtV() {
       ) + c.rows.map((r) => row(r.u.id, r.u.n, av(r.u), chip(r))).join(''),
     pick = M
       ? ''
-      : `<div class="sl">${list}</div><label class="slsw"><span>${t('stfor')}</span><select class="slsel" data-a="svs">${[['all', t('allm')], ...c.rows.map((r) => [r.u.id, r.u.n + ' · ' + (r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled'))])].map((o) => `<option value="${o[0]}" ${S.sv == o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+      : `<div class="sl">${list}</div><label class="slsw"><span>${t('stfor')}</span><select class="slsel" data-a="svs">${[['all', t('allm')], ...c.rows.map((r) => { const bs = balStatus(r.due, r.mc, r.paid); return [r.u.id, r.u.n + ' · ' + (bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind))]; })].map((o) => `<option value="${o[0]}" ${S.sv == o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
   return `<div class="stl"><div class="paper">${stDoc(c, S.sv)}</div><div class="card stp"><h3>${t(M ? 'rmyst' : 'stmt')}</h3><div class="mu sm" style="margin:2px 0 14px">${mn}</div>${pick}<div class="sa"><button class="btn" data-a="pdf">⬇ PDF</button><button class="btn g" data-a="png">⬇ PNG</button>${isAdm() ? `<button class="btn g" style="grid-column:1/-1" data-a="mailst">✉ ${t(S.sv === 'all' ? 'sendall' : 'sendm')}</button>` : ''}</div></div></div>`;
 }

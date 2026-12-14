@@ -9,7 +9,7 @@ import { fd, fdl, fx, mf, mfull } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { dim, esc, g } from '../core/utils.js';
 import { log, rl } from '../domain/activity.js';
-import { calc } from '../domain/calc.js';
+import { balStatus, calc } from '../domain/calc.js';
 import { lockBanner, locked } from '../domain/month-state.js';
 import { notify } from '../domain/notifications.js';
 import { bn, t } from '../i18n/i18n.js';
@@ -131,8 +131,10 @@ export function msPillsHtml(m, day) {
 
 export function msDayBodyHtml(m, day, c, rows, lkd) {
   const dIdx = day - 1,
-    chip = (r) =>
-      `<span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled')}</span>`;
+    chip = (r) => {
+      const bs = balStatus(r.due, r.mc, r.paid);
+      return `<span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span>`;
+    };
   return `<div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
 <div class="mlist">${rows.map((r) => {
     const dv = r.ml[dIdx] || 0;
@@ -204,8 +206,10 @@ export function mealsList() {
       ? ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র']
       : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
     off = (new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).getDay() + 1) % 7;
-  const chip = (r) =>
-    `<span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled')}</span>`;
+  const chip = (r) => {
+    const bs = balStatus(r.due, r.mc, r.paid);
+    return `<span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span>`;
+  };
   const th = days
     .map(
       (d) =>
@@ -239,7 +243,7 @@ export function mealsList() {
     })
     .join('');
   return `<div class="card msw" style="padding:0;margin-bottom:20px"><div class="tw ms" style="border:0"><table><thead><tr><th>${t('name')}</th>${th}</tr></thead><tbody>${body}</tbody><tfoot><tr><td>${t('pdm')}</td>${c.pd.map((v) => `<td>${mf(v)}</td>`).join('')}</tr></tfoot></table></div></div><div class="mcal">${cals}</div>
-<div class="kg">${kpi('g', t('tcost'), fx(c.cost, 0), 'cart')}${kpi('l', t('tmeals'), fx(c.T), 'sheet')}${kpi('p', t('rate'), fx(c.rate), 'chart', t('formula'))}</div><div class="cg">${boxes}</div>`;
+<div class="kg">${kpi('g', t('tcost'), fx(c.cost, 0), 'cart')}${kpi('l', t('tmeals'), mf(c.T), 'sheet')}${kpi('p', t('rate'), fx(c.rate), 'chart', t('formula'))}</div><div class="cg">${boxes}</div>`;
 }
 
 /* ===== add meals: one person or everyone, any range ===== */
