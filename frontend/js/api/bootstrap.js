@@ -129,30 +129,31 @@ const _mod = (m) => {
 function _roomItem(x, m) {
   let ids = [],
     cu = {},
-    split = x.split || 'equal';
-  const P = x.participants;
+    split = String(x.splitMode || x.split || 'equal').toLowerCase();
+  const P = x.participantIds != null ? x.participantIds : x.participants;
   if (Array.isArray(P))
     P.forEach((p) => {
       if (p && typeof p === 'object') {
         const id = p.userId != null ? p.userId : p.id;
-        ids.push(id);
+        ids.push(+id);
         const amt = p.amount != null ? p.amount : p.share;
         if (amt != null) {
           cu[id] = +amt || 0;
           split = 'custom';
         }
-      } else ids.push(p);
+      } else ids.push(+p);
     });
   else if (P && typeof P === 'object') {
     Object.keys(P).forEach((k) => {
       ids.push(+k);
       cu[k] = +P[k] || 0;
     });
-    split = 'custom';
+    if (Object.keys(P).length) split = 'custom';
   }
-  if (x.shares && typeof x.shares === 'object') {
+  const S_ = x.customShares && typeof x.customShares === 'object' ? x.customShares : x.shares;
+  if (S_ && typeof S_ === 'object' && Object.keys(S_).length) {
     cu = {};
-    Object.keys(x.shares).forEach((k) => (cu[k] = +x.shares[k] || 0));
+    Object.keys(S_).forEach((k) => (cu[k] = +S_[k] || 0));
     split = 'custom';
     if (!ids.length) ids = Object.keys(cu).map(Number);
   }
@@ -165,7 +166,7 @@ function _roomItem(x, m) {
     split,
     ids,
     cu,
-    auto: !!x.auto,
+    auto: !!(x.autoSplit != null ? x.autoSplit : x.auto),
     note: _str(x.note),
     ts: _ts(x.ts),
     u: x.userId || x.u || 0,
