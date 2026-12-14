@@ -612,5 +612,11 @@ export const T = {
   csvYear: ['Year (2-year window)', 'বছর (২ বছরের ডেটা)'],
   csvMonth: ['Month', 'মাস'],
   downloadCsv: ['Download CSV', 'CSV ডাউনলোড'],
+  colUser: ['User', 'ইউজার'],
+  colContact: ['Email & Contact', 'ইমেইল ও যোগাযোগ'],
+  colRole: ['Role', 'রোল'],
+  colStatus: ['Status', 'স্ট্যাটাস'],
+  colMeal: ['Meal Sheet', 'মিল শিট'],
+  colAct: ['Actions', 'অ্যাকশন'],
 };
 

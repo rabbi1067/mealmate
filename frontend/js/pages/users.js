@@ -1,7 +1,7 @@
 // Users panel: list, add/edit, block, delete, meal-sheet toggle.
 // Meal-sheet toggle default OFF for every new user.
 import { apiMutate } from '../api/bootstrap.js';
-import { av } from '../components/icons.js';
+import { av, ic } from '../components/icons.js';
 import { pagerH, srch } from '../components/layout.js';
 import { ask } from '../components/modal.js';
 import { profPre } from '../components/profile.js';
@@ -222,10 +222,17 @@ export function usersList() {
     slice = L.slice((cur - 1) * S.ups, cur * S.ups);
   const msTog = (u) =>
     adm
-      ? `<span class="hr" style="gap:6px"><span class="mu sm">${S.lang === 'bn' ? 'মিল শিট' : 'Meal sheet'}</span><button type="button" class="sw ${u.ms === true ? 'on' : ''}" data-a="mstog" data-u="${u.id}" role="switch" aria-checked="${u.ms === true}" aria-label="${S.lang === 'bn' ? 'মিল শিট' : 'Meal sheet'} · ${esc(u.n)}"><i></i></button></span>`
+      ? `<button type="button" class="sw ${u.ms === true ? 'on' : ''}" data-a="mstog" data-u="${u.id}" role="switch" aria-checked="${u.ms === true}" aria-label="${t('colMeal')} · ${esc(u.n)}"><i></i></button>`
       : '';
-  return `<div class="card ul" style="padding:0">${slice.map((u) => {
+  const actBtns = (u) => {
+    if (!canAct(u)) return '<span class="mu sm">—</span>';
+    if (u.s === 'pending') {
+      return `<div class="utbl-act"><button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('reject')}</button></div>`;
+    }
+    return `<div class="utbl-act"><button type="button" class="ib2" data-a="uedit" data-u="${u.id}" title="${esc(t('edit'))}" aria-label="${esc(t('edit'))}">${ic('pen')}</button><button type="button" class="ib2 ${u.s === 'blocked' ? 'ok' : 'warn'}" data-a="ublock" data-u="${u.id}" title="${esc(t(u.s === 'blocked' ? 'unblock' : 'block'))}" aria-label="${esc(t(u.s === 'blocked' ? 'unblock' : 'block'))}">${ic(u.s === 'blocked' ? 'check' : 'ban')}</button><button type="button" class="ib2 del" data-a="udel" data-u="${u.id}" title="${esc(t('delete'))}" aria-label="${esc(t('delete'))}">${ic('trash')}</button></div>`;
+  };
+  return `<div class="tw"><table class="rt utbl"><thead><tr><th>${t('colUser')}</th><th>${t('colContact')}</th><th>${t('colRole')}</th><th>${t('colStatus')}</th>${adm ? `<th>${t('colMeal')}</th>` : ''}<th class="op">${t('colAct')}</th></tr></thead><tbody>${slice.map((u) => {
     const contactMeta = [u.ph, u.ad].filter(Boolean).map(esc).join(' · ');
-    return `<div class="ur"><div class="uid">${av(u)}<div class="gr"><b>${esc(u.n)}</b><div class="uch"><span class="ch l">${t(u.r)}</span><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">${t(u.s)}</span></div></div></div><div class="uct"><div>${esc(u.e)}</div>${contactMeta ? `<div class="mu sm">${contactMeta}</div>` : ''}</div><div class="uac">${msTog(u)}${!canAct(u) ? '' : u.s === 'pending' ? `<button class="btn s" data-a="uappr" data-u="${u.id}">${t('approve')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('reject')}</button>` : `<button class="btn g s" data-a="uedit" data-u="${u.id}">${t('edit')}</button><button class="btn g s" data-a="ublock" data-u="${u.id}">${t(u.s === 'blocked' ? 'unblock' : 'block')}</button><button class="btn g s" style="color:var(--bd)" data-a="udel" data-u="${u.id}">${t('delete')}</button>`}</div></div>`;
-  }).join('') || `<div class="es">${t('nodata')}</div>`}</div>${pagerH({ page: cur, total: L.length, size: S.ups, sizes: [10, 20, 50], pAct: 'up', sAct: 'ups' })}`;
+    return `<tr class="lr"><td data-l="${t('colUser')}"><div class="uc">${av(u)}<b>${esc(u.n)}</b></div></td><td data-l="${t('colContact')}"><div class="cv2"><span>${esc(u.e)}</span>${contactMeta ? `<div class="mu sm">${contactMeta}</div>` : ''}</div></td><td data-l="${t('colRole')}"><span class="ch l">${t(u.r)}</span></td><td data-l="${t('colStatus')}"><span class="ch ${u.s === 'active' ? 'ok' : 'w'}">● ${t(u.s)}</span></td>${adm ? `<td data-l="${t('colMeal')}">${msTog(u)}</td>` : ''}<td data-l="${t('colAct')}" class="op">${actBtns(u)}</td></tr>`;
+  }).join('') || `<tr><td colspan="${adm ? 6 : 5}" class="es">${t('nodata')}</td></tr>`}</tbody></table></div>${pagerH({ page: cur, total: L.length, size: S.ups, sizes: [10, 20, 50], pAct: 'up', sAct: 'ups' })}`;
 }
