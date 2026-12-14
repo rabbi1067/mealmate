@@ -25,7 +25,7 @@ export const dateField = (x, mx) => ({ k: 'd', t: 'dmy', v: x ? x.d : mx, mx }),
 export function bazarV() {
   const m = S.month,
     c = calc(m);
-  return `${lockBanner(m)}<div class="kg">${kpi('g', t('mbazar'), fx(c.bs, 0), 'cart', `${bn(bz(m).length)} ${t('entries')}`)}${kpi('p', t('bigb'), fx(c.bg, 0), 'cart', `${t('pp')}: ${fx(c.rows.length ? c.bg / c.rows.length : 0, 0)}`)}${kpi('l', t('tcost'), fx(c.cost, 0), 'chart')}</div><div class="tb2">${srch()}</div><div class="tabs"><button class="tab ${S.btab === 'list' ? 'on' : ''}" data-a="btab" data-v="list">${t('tbazar')}</button><button class="tab ${S.btab === 'slips' ? 'on' : ''}" data-a="btab" data-v="slips">${t('slips')} <span class="tn">${bn(SLIPS.filter((x) => x.m === m && !x.del).length)}</span></button><button class="tab ${S.btab === 'dates' ? 'on' : ''}" data-a="btab" data-v="dates">${t('tbdate')} <span class="tn">${bn(BDATE.filter((x) => x.m === m && !x.del).length)}</span></button><span class="spc2"></span>${S.btab === 'dates' ? (isAdm() ? `<button class="btn s" data-a="bdadd">${t('addbdate')}</button>` : `<span class="ch l">${t('rview')}</span>`) : m === CUR ? `<button class="btn s" data-a="slipadd">+ ${t('slipup')}</button>` : ''}</div><div id="lv">${bazarBody()}</div>`;
+  return `${lockBanner(m)}<div class="kg">${kpi('g', t('mbazar'), fx(c.bs, 0), 'cart', `${bn(bz(m).length)} ${t('entries')}`)}${kpi('p', t('bigb'), fx(c.bg, 0), 'cart', `${t('pp')}: ${fx(c.rows.length ? c.bg / c.rows.length : 0, 0)}`)}${kpi('l', t('tcost'), fx(c.cost, 0), 'chart')}</div><div class="tb2">${srch()}</div><div class="tabs"><button class="tab ${S.btab === 'list' ? 'on' : ''}" data-a="btab" data-v="list">${t('tbazar')}</button><button class="tab ${S.btab === 'slips' ? 'on' : ''}" data-a="btab" data-v="slips">${t('slips')} <span class="tn">${bn(SLIPS.filter((x) => x.m === m && !x.del).length)}</span></button><button class="tab ${S.btab === 'dates' ? 'on' : ''}" data-a="btab" data-v="dates">${t('tbdate')} <span class="tn">${bn(BDATE.filter((x) => x.m === m && !x.del).length)}</span></button><span class="spc2"></span>${S.btab === 'dates' ? (isAdm() ? `<button class="btn s" data-a="bdadd">${t('addbdate')}</button>` : `<span class="ch l">${t('rview')}</span>`) : S.btab === 'slips' ? (m === CUR ? `<button class="btn s" data-a="slipadd">+ ${t('slipup')}</button>` : '') : m === CUR && roster(m).length ? `<button class="btn s" data-a="badd" data-u="${S.user}">${t('addb')}</button>` : ''}</div><div id="lv">${bazarBody()}</div>`;
 }
 
 export const bazarBody = () =>
@@ -34,16 +34,12 @@ export const bazarBody = () =>
 export function bazarList() {
   const m = S.month,
     q = (S.q.bazar || '').toLowerCase();
-  if (!q && !bz(m).length && !big(m).length)
+  if (!q && !roster(m).length && !bz(m).length && !big(m).length && !isAdm())
     return emptyState(
       'cart',
       t('esBazarT'),
-      roster(m).length ? t('esBazarM') : isAdm() ? t('esMealM') : t('esMealMember'),
-      roster(m).length
-        ? `<button class="btn" data-a="badd" data-u="${S.user}">${t('addb')}</button>`
-        : isAdm()
-          ? `<button class="btn" data-a="nav" data-p="users">${t('esOpenUsers')}</button>`
-          : '',
+      t('esMealMember'),
+      '',
     );
   const me = cu(),
     run = m === CUR,
@@ -64,7 +60,7 @@ export function bazarList() {
           const ok = (isAdm() || x.u === me.id) && !locked(m);
           return `<tr>${dtc(x)}<td style="text-align:left;white-space:normal">${esc(x.note || '—')}</td><td>${fx(x.a, 0)}</td><td style="white-space:nowrap">${ok ? ico('bedit', x.id, t('edit'), '✎') + ' ' + ico('bdel', x.id, t('delete'), '✕') : ''}</td></tr>`;
         }).join('') || `<tr><td colspan="4" class="es">${t('noentries')}</td></tr>`;
-      return `<div class="card"><div class="bh">${av(u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(u.n)}</b><div class="mu sm">${bn(E.length)} ${t('entries')} · ${t('tot')} ${fx(sum(E.map((x) => x.a)), 0)}</div></div>${can ? `<button class="btn s" data-a="badd" data-u="${u.id}">${t('addb')}</button>` : ''}</div><div class="tw cp" style="margin-top:14px"><table><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+      return `<div class="card"><div class="bh">${av(u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(u.n)}</b><div class="mu sm">${bn(E.length)} ${t('entries')} · ${t('tot')} ${fx(sum(E.map((x) => x.a)), 0)}</div></div>${can ? `<button class="btn s" data-a="badd" data-u="${u.id}">${t('addb')}</button>` : ''}</div><div class="tw cp bzt" style="margin-top:14px"><table><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
     })
     .join('');
   const B = big(m)
@@ -75,7 +71,7 @@ export function bazarList() {
       (x) =>
         `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td style="white-space:nowrap">${isAdm() && !locked(m) ? ico('gedit', x.id, t('edit'), '✎') + ' ' + ico('gdel', x.id, t('delete'), '✕') : ''}</td></tr>`,
     ).join('') || `<tr><td colspan="5" class="es">${t('noentries')}</td></tr>`;
-  const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
+  const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp bzt" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
   return `${boro}<div class="mas mas2">${boxes}</div>`;
 }
 

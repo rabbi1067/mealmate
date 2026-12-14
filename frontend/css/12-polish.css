@@ -1142,6 +1142,36 @@ aside.min .nv:not(.on):not(.out):hover {
     font-size: 11px;
     color: var(--mu);
   }
+  /* Mobile Bazar List polish */
+  .tabs {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .tabs .spc2 {
+    display: none;
+  }
+  .tabs > .btn,
+  .tabs > .ch {
+    margin-left: auto;
+  }
+  .mas2 {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+  .sp2 {
+    margin-bottom: 12px;
+  }
+  .bzt th,
+  .bzt td {
+    padding: 9px 8px;
+    font-size: 12.5px;
+  }
+  .bzt .ib2 {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
 }
 @media (max-width: 700px) {
   .utbl .op {
