@@ -534,29 +534,70 @@
 .thi .ib2 + .ib2 {
   margin-left: 0;
 }
+.rtb {
+  table-layout: fixed;
+  width: 100%;
+}
 .rtb th {
   white-space: nowrap;
 }
+.rtb th,
+.rtb td {
+  padding: 13px 16px;
+  font-variant-numeric: tabular-nums;
+}
 .rtb th:first-child,
 .rtb td:first-child {
-  width: 22%;
-  min-width: 170px;
+  width: 24%;
+  min-width: 175px;
 }
 .rtb .r-act-th,
 .rtb .r-act-td {
-  width: 96px;
-  text-align: center;
+  width: 112px;
+  text-align: right;
+  padding-left: 20px;
 }
 .r-act {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .r-act .ib2 {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.r-act .ib2[data-a='rbedit'],
+.r-act .ib2[data-a='rmanage'],
+.r-bill-chip .thi .ib2[data-a='rbedit'] {
+  background: var(--g);
+  color: var(--gt);
+  border-color: rgba(47, 93, 62, 0.22);
+}
+.r-act .ib2[data-a='rbedit']:hover,
+.r-act .ib2[data-a='rmanage']:hover,
+.r-bill-chip .thi .ib2[data-a='rbedit']:hover {
+  background: var(--gt);
+  color: #fff;
+  border-color: var(--gt);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(47, 93, 62, 0.2);
+}
+.r-act .ib2[data-a='rbdel'],
+.r-bill-chip .thi .ib2[data-a='rbdel'] {
+  background: var(--p);
+  color: var(--bd);
+  border-color: rgba(190, 62, 52, 0.22);
+}
+.r-act .ib2[data-a='rbdel']:hover,
+.r-bill-chip .thi .ib2[data-a='rbdel']:hover {
+  background: var(--bd);
+  color: #fff;
+  border-color: var(--bd);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(190, 62, 52, 0.2);
 }
 .r-bills-bar {
   display: flex;
