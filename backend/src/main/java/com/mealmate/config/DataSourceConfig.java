@@ -82,7 +82,7 @@ public class DataSourceConfig {
         // Small pool: Supabase free tier + Render free tier. PgBouncer does the
         // real pooling server-side; a big client pool only wastes connections.
         ds.setMaximumPoolSize(Math.max(1, poolSize));
-        ds.setMinimumIdle(1);
+        ds.setMinimumIdle(Math.min(2, Math.max(1, poolSize)));
         ds.setConnectionTimeout(20_000);
         ds.setValidationTimeout(5_000);
         ds.setIdleTimeout(300_000);

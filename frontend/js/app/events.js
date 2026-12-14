@@ -1,7 +1,7 @@
 // Global event delegation (data-a actions, forms, search, keys).
 // Registered once from main.js.
 import { apiLogout } from '../api/auth.js';
-import { apiMutate, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
+import { apiMutate, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
 import { aclear } from '../components/auth-feedback.js';
@@ -351,6 +351,7 @@ export function registerEvents() {
               if (!cu() || cu().r !== 'super') return toast(t('perm'));
               if (!rl()) return t('rl');
               WIFI.splice(WIFI.indexOf(x), 1);
+              patchWifiCache();
               apiMutate('/api/wifi/' + id, { method: 'DELETE' });
               log(
                 'WiFi delete',

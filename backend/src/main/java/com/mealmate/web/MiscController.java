@@ -73,6 +73,7 @@ public class MiscController extends Base {
 
     // ---------- activity logs (server-side visibility) ----------
     @GetMapping("/activity-logs")
+    @Transactional(readOnly = true)
     public Map<String, Object> activityLogs(@RequestParam(required = false) String month,
                                             @RequestParam(required = false) String module,
                                             @RequestParam(required = false) Long actorId,
@@ -152,6 +153,7 @@ public class MiscController extends Base {
      *  notifications, activityLogs, settings:{emailReminders,budget,closeDay}, settlement}
      */
     @GetMapping("/bootstrap")
+    @Transactional(readOnly = true)
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month) {
         AuthPrincipal me = me();
         String m = monthOrCurrent(month);

@@ -415,32 +415,45 @@ export function clearBootstrapCache() {
   _bootCache.clear();
 }
 export function clearSnapshots() {
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const k = sessionStorage.key(i);
-      if (k && k.startsWith('mealmate-boot:')) sessionStorage.removeItem(k);
-    }
-  } catch (e) {}
+  for (const st of [sessionStorage, localStorage]) {
+    try {
+      for (let i = st.length - 1; i >= 0; i--) {
+        const k = st.key(i);
+        if (k && k.startsWith('mealmate-boot:')) st.removeItem(k);
+      }
+    } catch (e) {}
+  }
 }
 export function saveSnapshot(month, d) {
+  const key = 'mealmate-boot:' + (month || S.month);
+  let raw;
   try {
-    sessionStorage.setItem('mealmate-boot:' + (month || S.month), JSON.stringify(d));
-  } catch (e) {}
+    raw = JSON.stringify(d);
+  } catch (e) {
+    return;
+  }
+  for (const st of [sessionStorage, localStorage]) {
+    try {
+      st.setItem(key, raw);
+    } catch (e) {}
+  }
 }
 export function restoreSnapshot(month) {
   const m = month || S.month;
-  try {
-    const raw = sessionStorage.getItem('mealmate-boot:' + m);
-    if (!raw) return false;
-    const d = JSON.parse(raw);
-    if (!_obj(d) || !_obj(d.currentUser)) return false;
-    _bootCache.set(m, { d, t: Date.now() });
-    applyBootstrap(d);
-    S.apiErr = '';
-    return !!S.user;
-  } catch (e) {
-    return false;
+  const key = 'mealmate-boot:' + m;
+  for (const st of [sessionStorage, localStorage]) {
+    try {
+      const raw = st.getItem(key);
+      if (!raw) continue;
+      const d = JSON.parse(raw);
+      if (!_obj(d) || !_obj(d.currentUser)) continue;
+      _bootCache.set(m, { d, t: Date.now() });
+      applyBootstrap(d);
+      S.apiErr = '';
+      return !!S.user;
+    } catch (e) {}
   }
+  return false;
 }
 export function invalidateBootstrap(month) {
   _bootCache.delete(month || S.month);
@@ -581,6 +594,27 @@ export function patchMealCache(month, uid, dayIdx, value) {
     e.d.settlement = null;
     e.t = Date.now();
     saveSnapshot(m, e.d);
+  }
+}
+
+export function patchWifiCache() {
+  _mutSeq++;
+  const mapped = WIFI.map((w) => ({
+    id: w.id,
+    ssid: w.ssid,
+    security: w.sec,
+    password: w.pw,
+    hidden: !!w.hidden,
+    qrPayload: w.qr || '',
+    createdBy: w.u,
+    createdAt: w.ts,
+    updatedAt: w.ut || w.ts,
+  }));
+  const e = _bootCache.get(S.month);
+  if (e && _obj(e.d)) {
+    e.d.wifi = mapped;
+    e.t = Date.now();
+    saveSnapshot(S.month, e.d);
   }
 }
 

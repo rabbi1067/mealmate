@@ -1,5 +1,5 @@
 // WiFi page: cards with QR (lazy qrcode lib), add/edit, PNG download.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, patchWifiCache } from '../api/bootstrap.js';
 import { ic, ico } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { dOnly, fmtTm } from '../core/format.js';
@@ -158,6 +158,7 @@ export function openWifi(id) {
         log('WiFi add', s, null, '—', `Security: ${secL(sec)} · Password set`);
         wfNotify();
       }
+      patchWifiCache();
       apiMutate(x ? '/api/wifi/' + x.id : '/api/wifi', {
         method: x ? 'PUT' : 'POST',
         body: { ssid: s, security: sec, password: pw, hidden: hid },
