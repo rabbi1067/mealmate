@@ -90,9 +90,17 @@ main {
 
 /* ---- collapsible desktop sidebar + bottom logout ---- */
 @media (min-width: 901px) {
+  .ht-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
   .ht-st {
-    display: inline-block;
-    margin-top: 6px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    margin-top: 0;
   }
   aside {
     transition:
