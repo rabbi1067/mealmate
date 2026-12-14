@@ -11,7 +11,7 @@ import { ask, mok } from '../components/modal.js';
 import { avBig, openCpass, setPic } from '../components/profile.js';
 import { cuTot, syncBill } from '../components/room-bill-field.js';
 import { toast } from '../components/toast.js';
-import { CUR, TODAY } from '../core/calendar.js';
+import { CUR, TODAY, YEARS } from '../core/calendar.js';
 import { fd, mlabelEn } from '../core/format.js';
 import { meter } from '../core/password.js';
 import { draw } from '../core/render.js';
@@ -26,7 +26,7 @@ import { doLogin, doReg, openForgot } from '../pages/auth.js';
 import { delBdate, openBdate, toggleBdMail } from '../pages/bazar-dates.js';
 import { bazarBody, openBig, openBz } from '../pages/bazar.js';
 import { openBudget, openCfg } from '../pages/dashboard.js';
-import { curMsDay, curMsWin, mealsList, openDay, openRange, refreshMeals, stepMeal } from '../pages/meal-sheet.js';
+import { curMsDay, mealsList, openDay, openRange, refreshMeals, shiftMsDate, stepMeal } from '../pages/meal-sheet.js';
 import { openPayEdit, openPays, payDel } from '../pages/payments.js';
 import { openBill, openBills, openRoomPaid } from '../pages/room-bills.js';
 import { dlRoom } from '../pages/room-statement.js';
@@ -53,6 +53,20 @@ import {
 export function registerEvents() {
   let _qT = 0;
   let _msDrag = null;
+  const setMsDate = (ym, d) => {
+    if (!YEARS.includes(+ym.slice(0, 4))) return;
+    S.msd = d;
+    S.msw = 0;
+    if (ym === S.month) {
+      const lv = g('lv');
+      if (lv) lv.innerHTML = mealsList();
+    } else {
+      S.y = +ym.slice(0, 4);
+      S.mo = +ym.slice(5, 7);
+      setMonth(ym);
+      go();
+    }
+  };
   let _msSuppressClick = false;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
@@ -230,26 +244,19 @@ export function registerEvents() {
         cell: () => openDay(+b.dataset.d, u),
         msday: () => {
           if (_msSuppressClick) return;
-          S.msd = Math.max(1, +b.dataset.d || 1);
-          const lv = g('lv');
-          if (lv) lv.innerHTML = mealsList();
+          const ym = b.dataset.ym || S.month,
+            d = Math.max(1, +b.dataset.d || 1);
+          setMsDate(ym, d);
         },
         mswk: () => {
           const D = dim(S.month),
             curD = curMsDay(S.month, D),
-            curW = curMsWin(S.month, D, curD),
             dir = +b.dataset.dir || 1,
-            nextW = Math.max(1, Math.min(Math.max(1, D - 6), curW + dir * 7));
-          S.msw = nextW;
-          S.msd = Math.max(1, Math.min(D, nextW + 3));
-          const lv = g('lv');
-          if (lv) lv.innerHTML = mealsList();
+            nxt = shiftMsDate(S.month, curD, dir);
+          setMsDate(nxt.ym, nxt.day);
         },
         mstoday: () => {
-          S.msd = TODAY;
-          S.msw = 0;
-          const lv = g('lv');
-          if (lv) lv.innerHTML = mealsList();
+          setMsDate(CUR, TODAY);
         },
         mstep: () => stepMeal(u, +b.dataset.dir),
         dayh: () => openDay(+b.dataset.d, 0),
@@ -691,20 +698,13 @@ export function registerEvents() {
       _msSuppressClick = false;
     }, 60);
     if (Math.abs(d.dx) >= 20) {
-      const D = dim(S.month);
-      if (D > 7) {
-        const curD = curMsDay(S.month, D);
-        const curW = curMsWin(S.month, D, curD);
-        const pw = Math.max(32, (d.el.offsetWidth || 280) / 7);
-        const shift = Math.max(1, Math.min(7, Math.round(Math.abs(d.dx) / pw)));
-        const dir = d.dx < 0 ? 1 : -1;
-        const maxW = Math.max(1, D - 6);
-        const nextW = Math.max(1, Math.min(maxW, curW + dir * shift));
-        S.msw = nextW;
-        S.msd = Math.max(nextW, Math.min(Math.min(D, nextW + 6), curD + dir * shift));
-        const lv = g('lv');
-        if (lv) lv.innerHTML = mealsList();
-      }
+      const D = dim(S.month),
+        curD = curMsDay(S.month, D),
+        pw = Math.max(32, (d.el.offsetWidth || 280) / 7),
+        shift = Math.max(1, Math.min(7, Math.round(Math.abs(d.dx) / pw))),
+        dir = d.dx < 0 ? 1 : -1,
+        nxt = shiftMsDate(S.month, curD, dir * shift);
+      setMsDate(nxt.ym, nxt.day);
     }
   };
   document.addEventListener('pointerup', endMsDrag);

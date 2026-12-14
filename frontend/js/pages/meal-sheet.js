@@ -4,7 +4,7 @@ import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
-import { CUR, TODAY } from '../core/calendar.js';
+import { CUR, TODAY, YEARS } from '../core/calendar.js';
 import { fd, fdl, fx, mf, mfull } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { dim, esc, g } from '../core/utils.js';
@@ -101,12 +101,26 @@ export function openDay(d, fu) {
 
 const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
 const _stepTimers = {};
+export function shiftMsDate(ym, day, delta) {
+  const y = +ym.slice(0, 4),
+    mo = +ym.slice(5, 7) - 1,
+    dt = new Date(Date.UTC(y, mo, day + delta)),
+    ny = dt.getUTCFullYear(),
+    nm = dt.getUTCMonth() + 1;
+  return {
+    ym: `${ny}-${String(nm).padStart(2, '0')}`,
+    y: ny,
+    mo: nm,
+    day: dt.getUTCDate(),
+    wd: (dt.getUTCDay() + 1) % 7,
+  };
+}
+
 export const curMsDay = (m, D) =>
   S.msd >= 1 && S.msd <= D ? S.msd : m === CUR ? TODAY : 1;
 
 export function curMsWin(m, D, day) {
   if (D <= 7) return 1;
-  if (S.msw >= 1 && S.msw <= D - 6) return S.msw;
   return Math.max(1, Math.min(D - 6, day - 3));
 }
 
@@ -196,15 +210,16 @@ export function mealsList() {
       .join('') || `<tr><td colspan="${D + 1}" class="es">${t('nodata')}</td></tr>`;
   const day = curMsDay(m, D),
     dIdx = day - 1,
-    winStart = curMsWin(m, D, day),
-    strip = Array.from({ length: Math.min(7, D) }, (_, i) => winStart + i)
-      .filter((n) => n <= D)
-      .map((n) => {
-        const w = wd[(off + n - 1) % 7];
-        return `<button type="button" class="dpill ${n === day ? 'on' : ''}" data-a="msday" data-d="${n}"><small>${w}</small><b>${bn(n)}</b></button>`;
+    prevD = shiftMsDate(m, day, -1),
+    nextD = shiftMsDate(m, day, 1),
+    strip = [-3, -2, -1, 0, 1, 2, 3]
+      .map((off) => {
+        const p = shiftMsDate(m, day, off),
+          ok = YEARS.includes(p.y);
+        return `<button type="button" class="dpill ${off === 0 ? 'on' : ''}" data-a="msday" data-ym="${p.ym}" data-d="${p.day}" ${ok ? '' : 'disabled'}><small>${wd[p.wd]}</small><b>${bn(p.day)}</b></button>`;
       })
       .join('');
-  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="mswk" data-dir="-1" ${winStart <= 1 ? 'disabled' : ''}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC ? `<button type="button" class="daytoday" data-a="mstoday">${t('todayTag')}</button>` : ''}</div><button type="button" class="daybtn" data-a="mswk" data-dir="1" ${winStart + 6 >= D ? 'disabled' : ''}>›</button></div><div class="daystrip">${strip}</div></div>
+  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="mswk" data-dir="-1" ${YEARS.includes(prevD.y) ? '' : 'disabled'}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC ? `<button type="button" class="daytoday" data-a="mstoday">${t('todayTag')}</button>` : ''}</div><button type="button" class="daybtn" data-a="mswk" data-dir="1" ${YEARS.includes(nextD.y) ? '' : 'disabled'}>›</button></div><div class="daystrip">${strip}</div></div>
 <div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
 <div class="mlist">${rows.map((r) => {
     const dv = r.ml[dIdx] || 0;
