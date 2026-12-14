@@ -16,7 +16,16 @@
   vertical-align: top;
 }
 .mas2 {
-  column-width: 460px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px;
+  align-items: start;
+  column-count: auto;
+  column-width: auto;
+}
+.mas2 > .card {
+  display: block;
+  margin: 0;
 }
 .card.sp2 {
   margin-bottom: 20px;
