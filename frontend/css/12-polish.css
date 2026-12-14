@@ -90,6 +90,10 @@ main {
 
 /* ---- collapsible desktop sidebar + bottom logout ---- */
 @media (min-width: 901px) {
+  .ht-st {
+    display: inline-block;
+    margin-top: 6px;
+  }
   aside {
     transition:
       width 0.2s cubic-bezier(0.4, 0, 0.2, 1),
@@ -184,6 +188,8 @@ main {
   .logoimg.mhicon {
     grid-column: 1;
     grid-row: 1;
+    width: 36px;
+    height: 36px;
     flex: none;
   }
   .ht {
@@ -191,24 +197,42 @@ main {
     grid-row: 1;
     min-width: 0;
   }
+  .ht-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
   .ht h1 {
-    font-size: 21px;
+    font-size: 18px;
     line-height: 1.15;
+  }
+  .ht-st {
+    flex: none;
+  }
+  .ht-st .ch {
+    font-size: 10.5px;
+    padding: 2px 7px;
+  }
+  .ht .mu {
+    font-size: 11.5px;
+    margin-top: 2px;
   }
   .hd .hr {
     grid-column: 3;
     grid-row: 1;
     order: unset;
     flex-wrap: nowrap;
-    gap: 6px;
+    gap: 5px;
     align-items: center;
   }
   .hd .hr .ib,
   .hd .bell {
-    width: 42px;
-    height: 42px;
-    min-height: 42px;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
     padding: 0;
+    border-radius: 10px;
     flex: none;
   }
   .hd .hr .ib .w {
@@ -216,12 +240,13 @@ main {
   }
   .hd .hr .ib .n {
     display: inline;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
   }
   .hd .av {
-    width: 42px;
-    height: 42px;
+    width: 36px;
+    height: 36px;
+    font-size: 13.5px;
     flex: none;
   }
   .hf {
@@ -230,14 +255,22 @@ main {
     order: unset;
     display: grid;
     grid-template-columns: 1fr 1.4fr;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
   }
   .hf select {
     width: 100%;
-    min-height: 46px;
-    font-size: 16px;
-    border-radius: 12px;
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .ms-hint {
+    display: none !important;
+  }
+  .tb2 .lgd {
+    margin-left: auto;
+    font-size: 12.5px;
   }
   /* profile + bell panels: full-width sheets under the top bar */
   .am,
@@ -291,15 +324,20 @@ main {
   /* bottom nav: full width, safe area, real touch targets */
   aside {
     width: 100%;
-    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -2px 14px rgba(20, 16, 8, 0.06);
     z-index: 65;
   }
   aside .nv {
-    min-height: 56px;
+    min-height: 54px;
+    border-radius: 14px;
     justify-content: center;
   }
   .mm {
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    border: 1px solid var(--ln);
+    border-radius: 20px;
+    box-shadow: 0 -10px 32px rgba(20, 16, 8, 0.16);
     z-index: 66;
   }
   /* modal = bottom sheet */
@@ -353,14 +391,14 @@ main {
     padding: 14px 12px calc(94px + env(safe-area-inset-bottom, 0px));
   }
   .ht h1 {
-    font-size: 19px;
+    font-size: 17px;
   }
   .hd .hr .ib,
   .hd .bell,
   .hd .av {
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
   }
   .kg,
   .kg6 {

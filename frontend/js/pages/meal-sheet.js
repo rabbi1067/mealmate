@@ -27,7 +27,7 @@ export function mealsV() {
           : '',
       )
     );
-  return `${lockBanner(S.month)}<div class="tb2">${srch()}${locked(S.month) ? '' : `<button class="btn" data-a="fillm">+ ${t('addmeals')}</button>`}<span class="mu sm" style="align-self:center">${t('mealhint')}</span><span class="lgd"><i></i>${t('owlg')}</span></div><div id="lv">${mealsList()}</div>`;
+  return `${lockBanner(S.month)}<div class="tb2">${srch()}${locked(S.month) ? '' : `<button class="btn" data-a="fillm">+ ${t('addmeals')}</button>`}<span class="mu sm ms-hint" style="align-self:center">${t('mealhint')}</span><span class="lgd"><i></i>${t('owlg')}</span></div><div id="lv">${mealsList()}</div>`;
 }
 
 export function refreshMeals() {
