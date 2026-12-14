@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.time.Clock;
 import java.util.Objects;
 import java.util.Set;
 
@@ -29,7 +30,8 @@ import java.util.Set;
 @Service
 public class AuditService {
     private final Dao dao;
-    public AuditService(Dao dao) { this.dao = dao; }
+    private final Clock clock;
+    public AuditService(Dao dao, Clock clock) { this.dao = dao; this.clock = clock; }
 
     public void log(String action, String module, String target, String before, String after) {
         log(action, module, target, before, after, null, null);
@@ -42,7 +44,9 @@ public class AuditService {
         e.action = action; e.module = module; e.target = target;
         e.beforeText = before == null ? "—" : before;
         e.afterText = after == null ? "—" : after;
-        e.reason = reason; e.month = month;
+        e.month = Views.currentMonth(clock);
+        e.reason = reason;
+        e.month = (month == null || month.isBlank()) ? Views.currentMonth(clock) : month;
         HttpServletRequest req = currentRequest();
         if (req != null) {
             e.ip = RateLimitFilter.clientIp(req);
@@ -58,6 +62,7 @@ public class AuditService {
         e.actorId = u.id; e.actorName = u.name; e.actorRole = u.role;
         e.action = action; e.module = module; e.target = target;
         e.beforeText = "—"; e.afterText = "—";
+        e.month = Views.currentMonth(clock);
         HttpServletRequest req = currentRequest();
         if (req != null) {
             e.ip = RateLimitFilter.clientIp(req);
@@ -76,6 +81,7 @@ public class AuditService {
         e.action = action; e.module = module; e.target = target;
         e.beforeText = before == null ? "—" : before;
         e.afterText = after == null ? "—" : after;
+        e.month = Views.currentMonth(clock);
         dao.save(e);
     }
 

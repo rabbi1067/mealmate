@@ -9,7 +9,10 @@ import { bn, t } from '../i18n/i18n.js';
 import { MN } from '../i18n/months.js';
 import { LOG, S, cu } from '../state/store.js';
 
-const logYm = (l) => l.t.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
+const logYm = (l) =>
+  /^\d{4}-\d{2}$/.test(l.mk || '')
+    ? l.mk
+    : l.t.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
 
 function shortDevice(ua) {
   const s = String(ua || '').trim();
