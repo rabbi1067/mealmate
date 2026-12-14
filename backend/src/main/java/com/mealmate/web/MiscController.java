@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Health, notifications, activity logs, settings, bootstrap, settlement, dashboard. */
 @RestController
@@ -22,6 +23,8 @@ public class MiscController extends Base {
     private final CalcService calc;
     private final MealController meals;
     private final BazarDateService bazarDates;
+    private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
+    private volatile long bootCacheVer = -1;
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
                           MealController meals, BazarDateService bazarDates) {
@@ -157,6 +160,14 @@ public class MiscController extends Base {
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month) {
         AuthPrincipal me = me();
         String m = monthOrCurrent(month);
+        long ver = dao.version();
+        if (bootCacheVer != ver) {
+            bootCache.clear();
+            bootCacheVer = ver;
+        }
+        String cacheKey = m + ":" + me.id() + ":" + ver;
+        Map<String, Object> cached = bootCache.get(cacheKey);
+        if (cached != null) return cached;
         AppUser current = userOr404(me.id());
         List<AppUser> users = dao.all(AppUser.class).stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted))
@@ -174,7 +185,7 @@ public class MiscController extends Base {
                 .filter(e -> AuditService.visibleTo(e, me)).limit(200)
                 .map(e -> Views.activity(e, me)).toList();
 
-        return Views.map(
+        Map<String, Object> out = Views.map(
                 "month", m,
                 "monthState", settings.monthState(m),
                 "currentUser", Views.user(current),
@@ -195,5 +206,8 @@ public class MiscController extends Base {
                 "activityLogs", logs,
                 "settings", settings.view(),
                 "settlement", calc.settlement(m));
+        if (bootCache.size() > 64) bootCache.clear();
+        if (dao.version() == ver) bootCache.put(cacheKey, out);
+        return out;
     }
 }

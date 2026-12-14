@@ -7,11 +7,13 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Small generic JPA helper; avoids a repository interface per entity. Callers own transactions. */
 @Repository
 public class Dao {
     private final EntityManager em; // private: @Repository proxy field access would read null
+    private final AtomicLong version = new AtomicLong(1);
 
     // Constructor-injected shared EM: guaranteed non-null even if this bean is
     // created early (field @PersistenceContext injection can be skipped then).
@@ -19,7 +21,10 @@ public class Dao {
         this.em = SharedEntityManagerCreator.createSharedEntityManager(emf);
     }
 
+    public long version() { return version.get(); }
+
     public <T> T save(T entity) {
+        version.incrementAndGet();
         Object id;
         try { id = entity.getClass().getField("id").get(entity); }
         catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
@@ -61,11 +66,15 @@ public class Dao {
     }
 
     public int update(String jpql, Object... params) {
+        version.incrementAndGet();
         var q = em.createQuery(jpql);
         for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
         return q.executeUpdate();
     }
 
-    public void delete(Object entity) { em.remove(em.contains(entity) ? entity : em.merge(entity)); }
+    public void delete(Object entity) {
+        version.incrementAndGet();
+        em.remove(em.contains(entity) ? entity : em.merge(entity));
+    }
     public void flush() { em.flush(); }
 }
