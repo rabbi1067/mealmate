@@ -350,8 +350,24 @@ main {
     width: 100%;
     max-width: none;
     border-radius: 22px 22px 0 0;
-    max-height: 88dvh;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    max-height: 85dvh;
+    padding: 18px 18px 0;
+  }
+  .md .mb {
+    position: sticky;
+    bottom: 0;
+    background: var(--card);
+    margin: 6px -18px 0;
+    padding: 12px 18px calc(16px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--ln);
+    z-index: 5;
+  }
+  .md .mb .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+  .sprev {
+    max-height: 150px;
   }
   .mlo {
     align-items: flex-end;
