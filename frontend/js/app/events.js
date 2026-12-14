@@ -4,6 +4,7 @@ import { apiLogout } from '../api/auth.js';
 import { apiMutate, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
+import { syncUrl } from './url.js';
 import { aclear } from '../components/auth-feedback.js';
 import { ic } from '../components/icons.js';
 import { autoGrow, mailRecips, openMailer, sendMail } from '../components/mailer.js';
@@ -205,6 +206,7 @@ export function registerEvents() {
           if (authState.busy) return;
           S.am = S.am === 'reg' ? 'login' : 'reg';
           S.note = '';
+          syncUrl({ push: true });
           draw();
         },
         login: doLogin,
@@ -335,6 +337,7 @@ export function registerEvents() {
         },
         btab: () => {
           S.btab = b.dataset.v;
+          syncUrl({ push: true });
           draw();
         },
         slipadd: () => openSlip(),
@@ -525,6 +528,7 @@ export function registerEvents() {
         mlsend: () => sendMail(b),
         rtab: () => {
           S.rtab = b.dataset.v;
+          syncUrl({ push: true });
           draw();
         },
         rsv: () => {

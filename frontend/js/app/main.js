@@ -4,7 +4,9 @@ import { setResetOpener } from '../api/auth.js';
 import { clearApiData, clearSnapshots, refreshBootstrap, restoreSnapshot, syncIfChanged } from '../api/bootstrap.js';
 import { apiMode, clearTokens, hasSession, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
+import { go } from './navigation.js';
 import { page } from './router.js';
+import { applyUrlToState, syncUrl } from './url.js';
 import { apiErrV, shell, tools } from '../components/layout.js';
 import { logoImg } from '../components/logo.js';
 import { autoGrow, mailV } from '../components/mailer.js';
@@ -59,6 +61,7 @@ function renderApp() {
   }
   if (S.modal && S.modal.after) S.modal.after();
   autoGrow();
+  syncUrl();
   if (prevScroll) {
     const nextMc = document.querySelector('.mc');
     if (nextMc) nextMc.scrollTop = prevScroll;
@@ -70,6 +73,7 @@ setResetOpener(openReset);
 registerEvents();
 registerAuthValidation();
 clearApiData();
+const urlMatch = applyUrlToState();
 const restoring = apiMode && hasSession();
 let hasSnap = false;
 if (restoring) {
@@ -77,11 +81,16 @@ if (restoring) {
     const savedPage = sessionStorage.getItem('mealmate-page');
     sessionStorage.removeItem('mealmate-month');
     const validPages = ['dash', 'meals', 'bazar', 'charts', 'stmt', 'room', 'wifi', 'log', 'users'];
-    if (savedPage && validPages.includes(savedPage)) S.page = savedPage;
+    if (!urlMatch.matchedAppPage && savedPage && validPages.includes(savedPage)) S.page = savedPage;
   } catch (e) {}
   hasSnap = restoreSnapshot(S.month);
   S.restoring = !hasSnap;
 }
+window.addEventListener('popstate', () => {
+  applyUrlToState();
+  if (S.user) go(undefined, { skipPush: true });
+  else draw();
+});
 draw();
 if (restoring) {
   (async () => {

@@ -4,12 +4,14 @@ import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap, restoreSnapsh
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import { S } from '../state/store.js';
+import { syncUrl } from './url.js';
 
-export function go(f) {
+export function go(f, opts = {}) {
   S.bell = false;
   S.um = false;
   S.wsh = {};
   S.mm = false;
+  if (!opts.skipPush) syncUrl({ push: true });
   try {
     if (S.user && S.page) sessionStorage.setItem('mealmate-page', S.page);
   } catch (e) {}

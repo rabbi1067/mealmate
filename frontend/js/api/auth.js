@@ -26,7 +26,7 @@ export async function apiLogin(e, p) {
     setTokens(d.accessToken, d.refreshToken);
     clearApiData();
     if (d.user) S.user = d.user.id;
-    S.page = 'dash';
+    S.page = S.page || 'dash';
     setMonth(CUR);
     S.note = '';
     if (!d.bootstrap || !applyLoginBootstrap(S.month, d.bootstrap)) {
@@ -63,7 +63,7 @@ export async function apiRegister(v, p) {
     if (d && d.accessToken) {
       setTokens(d.accessToken, d.refreshToken);
       if (d.user) S.user = d.user.id;
-      S.page = 'dash';
+      S.page = S.page || 'dash';
       setMonth(CUR);
       await refreshBootstrap(S.month, true);
       toast(t('loginOk'), 'ok', true);
