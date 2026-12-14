@@ -9,7 +9,7 @@ import { RM, S, U, uf } from '../state/store.js';
 export const RT = { rent: 'rt_rent', elec: 'rt_elec', net: 'rt_net', other: 'rt_other' };
 export const RTI = { rent: 'room', elec: 'bolt', net: 'wifi', other: 'doc' };
 
-export const rmem = () => U.filter((u) => !u.del && (u.s === 'active' || u.s === 'blocked'));
+export const rmem = () => U.filter((u) => !u.del && u.s === 'active' && u.ms === true);
 
 export const rpart = (x) =>
     x.m === CUR && x.auto

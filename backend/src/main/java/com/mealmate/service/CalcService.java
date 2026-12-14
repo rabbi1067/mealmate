@@ -71,7 +71,8 @@ public class CalcService {
                 "select e from RoomBill e where e.month=?1 order by e.id", month);
         List<RoomPayment> pays = dao.query(RoomPayment.class, "select e from RoomPayment e where e.month=?1", month);
         List<AppUser> active = dao.all(AppUser.class).stream()
-                .filter(u -> !Boolean.TRUE.equals(u.deleted) && !"pending".equals(u.status)).toList();
+                .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status) && Boolean.TRUE.equals(u.mealSheetEnabled))
+                .toList();
 
         Map<Long, List<Long>> participants = new LinkedHashMap<>();
         Set<Long> ids = new LinkedHashSet<>();

@@ -13,7 +13,7 @@ export function roomSt() {
     R = rcalc(m),
     me = cu(),
     M = me.r === 'member';
-  if (M ? !R.rows.some((r) => r.u.id === me.id) : !R.items.length)
+  if (M ? !R.rows.some((r) => r.u.id === me.id) : !R.rows.length)
     return `<div class="card es">${t(M ? 'rnone2' : 'rnobill')}</div>`;
   if (!M && S.rsv !== 'all' && !R.rows.some((r) => r.u.id == S.rsv)) S.rsv = 'all';
   const sv = M ? me.id : S.rsv,
