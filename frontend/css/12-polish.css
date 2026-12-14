@@ -662,29 +662,84 @@ aside.min .nv:not(.on):not(.out):hover {
   letter-spacing: 0.04em;
   white-space: nowrap;
 }
+.utbl th,
 .utbl td {
+  padding: 14px 16px;
   vertical-align: middle;
 }
 .utbl .uc {
   white-space: nowrap;
 }
+.utbl-addr {
+  display: inline-block;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 .utbl-act {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
-.utbl .ib2.warn:hover {
-  background: rgba(217, 138, 22, 0.14);
+.utbl .ib2 {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.14s ease;
+}
+.utbl .ib2:hover {
+  transform: translateY(-1px);
+}
+.utbl .ib2.act-edit {
+  background: rgba(81, 70, 143, 0.1);
+  border-color: rgba(81, 70, 143, 0.25);
+  color: var(--lt);
+}
+.utbl .ib2.act-edit:hover {
+  background: rgba(81, 70, 143, 0.18);
+  border-color: var(--lt);
+}
+.utbl .ib2.act-warn {
+  background: rgba(217, 138, 22, 0.12);
+  border-color: rgba(217, 138, 22, 0.28);
   color: #b56e08;
 }
-.utbl .ib2.ok:hover {
+.utbl .ib2.act-warn:hover {
+  background: rgba(217, 138, 22, 0.22);
+  border-color: #b56e08;
+}
+.utbl .ib2.act-ok {
   background: var(--g);
+  border-color: rgba(53, 96, 58, 0.28);
   color: var(--gt);
+}
+.utbl .ib2.act-del {
+  background: rgba(214, 69, 49, 0.1);
+  border-color: rgba(214, 69, 49, 0.25);
+  color: var(--bd);
+}
+.utbl .ib2.act-del:hover {
+  background: var(--bd);
+  border-color: var(--bd);
+  color: #fff;
+}
+:root[data-theme='dark'] .utbl .ib2.act-warn {
+  color: #f5b942;
 }
 @media (max-width: 700px) {
   .utbl .op {
     text-align: left !important;
+  }
+  .utbl-addr {
+    white-space: normal;
+    max-width: none;
   }
   .utbl-act {
     justify-content: flex-end;
