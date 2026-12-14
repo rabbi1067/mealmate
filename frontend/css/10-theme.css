@@ -97,8 +97,11 @@
   z-index: 300;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 10px;
-  width: min(380px, calc(100vw - 24px));
+  width: auto;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 24px));
   pointer-events: none;
 }
 .tt {
@@ -258,8 +261,10 @@
   .tstk {
     left: auto;
     right: 12px;
-    width: min(360px, calc(100vw - 24px));
-    top: calc(14px + env(safe-area-inset-top, 0px));
+    width: auto;
+    min-width: 190px;
+    max-width: min(300px, calc(100vw - 24px));
+    top: calc(12px + env(safe-area-inset-top, 0px));
     bottom: auto;
   }
 }

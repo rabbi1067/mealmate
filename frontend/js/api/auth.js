@@ -2,7 +2,7 @@
 // the auth page (setResetOpener) so this layer never imports a page.
 import { clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
 import { apiFetch, getRefreshToken, setTokens } from './client.js';
-import { aerr } from '../components/auth-feedback.js';
+import { aclear, aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
 import { CUR, PREV } from '../core/calendar.js';
 import { draw } from '../core/render.js';
@@ -48,7 +48,7 @@ export async function apiLogin(e, p) {
           : err.code === 'INVALID_CREDENTIALS' || err.status === 401
             ? t('badcred')
             : err.message || t('badcred');
-    aerr(m, err.code === 'INVALID_CREDENTIALS' || err.status === 401 ? 'lp' : undefined);
+    aclear();
     toast(m, 'err', true);
   }
 }

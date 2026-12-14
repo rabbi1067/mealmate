@@ -2,8 +2,9 @@
 // No helper text by default; errors only after wrong input.
 import { apiForgot, apiLogin, apiRegister, apiReset } from '../api/auth.js';
 import { isBackendWarm } from '../api/client.js';
-import { aerr } from '../components/auth-feedback.js';
+import { aerr, aclear } from '../components/auth-feedback.js';
 import { setBtnLoading } from '../components/button.js';
+import { toast } from '../components/toast.js';
 import { ic } from '../components/icons.js';
 import { tools } from '../components/layout.js';
 import { logoImg } from '../components/logo.js';
@@ -24,7 +25,7 @@ ${
   S.apiErr
     ? `<div class="card apierr" role="alert" style="margin-bottom:16px"><h3>${t('loadfail')}</h3><p>${esc(S.apiErr)}</p><button type="button" class="btn" data-a="apiretry">${t('retry')}</button></div>`
     : `<form class="card"><h3 style="font-size:22px;margin-bottom:14px">${t(reg ? 'signup' : 'welcome1')}</h3>
-${reg ? `<label class="fl">${t('name')}<input id="ln" class="in" autocomplete="name"></label>` : ''}<label class="fl">${t('email')}<input id="le" type="email" class="in" autocomplete="email"></label>
+${reg ? `<label class="fl">${t('name')}<input id="ln" class="in" autocomplete="name"></label>` : ''}<label class="fl">${t('email')}<input id="le" type="${reg ? 'email' : 'text'}" inputmode="email" class="in" autocomplete="email"></label>
 ${reg ? `<label class="fl">${t('phone')}<input id="lph" class="in" inputmode="tel" placeholder="01XXXXXXXXX"></label><label class="fl">${t('addr')}<input id="lad" class="in"></label>` : ''}
 <label class="fl"><span>${t('pass')}${reg ? '' : `<a class="lk fgt" data-a="fgt">${t('fgt')}</a>`}</span><span class="pwf"><input id="lp" type="password" class="in" autocomplete="${reg ? 'new-password' : 'current-password'}">${eye('lp')}</span></label>
 ${reg ? `<div class="mt" id="mtw" hidden><i id="mti"></i></div><div class="sm mu" id="mtx" style="margin-top:6px" hidden></div><label class="fl">${t('cpw')}<span class="pwf"><input id="lp2" type="password" class="in" autocomplete="new-password">${eye('lp2')}</span></label>` : ''}
@@ -36,10 +37,13 @@ ${reg ? `<div class="mt" id="mtw" hidden><i id="mti"></i></div><div class="sm mu
 
 export function doLogin() {
   if (authState.busy) return;
+  aclear();
   const e = g('le').value.trim().toLowerCase(),
     p = g('lp').value;
-  if (!emailOk(e)) return aerr(t('emailbad'), 'le');
-  if (!p) return aerr(t('passreq'), 'lp');
+  if (!emailOk(e) || !p) {
+    toast(t('badcred'), 'err', true);
+    return;
+  }
   authState.busy = true;
   const b = g('authbtn');
   setBtnLoading(b, true, t('signinBusy'));
@@ -151,16 +155,16 @@ export function registerAuthValidation() {
     if (!id || S.user || S.modal) return;
     const v = e.target.value || '';
     if (!v.trim()) return;
+    if (S.am !== 'reg') return;
     if (id === 'le' && !emailOk(v.trim())) aerr(t('emailbad'));
-    else if (S.am === 'reg' && id === 'ln' && (v.trim().length < 2 || v.trim().length > 40))
+    else if (id === 'ln' && (v.trim().length < 2 || v.trim().length > 40))
       aerr(t('namebad'));
     else if (
-      S.am === 'reg' &&
       id === 'lph' &&
       !/^01\d{9}$/.test(v.replace(/[\s-]/g, '').replace(/^\+?88(?=01)/, ''))
     )
       aerr(t('phreq'));
-    else if (S.am === 'reg' && id === 'lp' && !pwOk(v)) aerr(t('passbad'));
-    else if (S.am === 'reg' && id === 'lp2' && g('lp') && v !== g('lp').value) aerr(t('passmis'));
+    else if (id === 'lp' && !pwOk(v)) aerr(t('passbad'));
+    else if (id === 'lp2' && g('lp') && v !== g('lp').value) aerr(t('passmis'));
   });
 }

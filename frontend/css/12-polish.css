@@ -360,13 +360,32 @@ main {
     border-radius: 22px 22px 0 0;
     max-height: 94dvh;
   }
-  /* toasts top-right on mobile too */
+  /* toasts: sleek top-right pill/card on mobile */
   .tstk {
     left: auto;
     right: 12px;
-    width: min(360px, calc(100vw - 24px));
-    top: calc(14px + env(safe-area-inset-top, 0px));
+    width: auto;
+    min-width: 190px;
+    max-width: min(300px, calc(100vw - 24px));
+    top: calc(12px + env(safe-area-inset-top, 0px));
     bottom: auto;
+    align-items: flex-end;
+  }
+  .tt {
+    padding: 10px 10px 10px 13px;
+    border-radius: 12px;
+    font-size: 13px;
+    gap: 9px;
+    width: auto;
+    max-width: 100%;
+  }
+  .tt .ndot {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+  .tt .tmsg {
+    padding-top: 2px;
   }
   .esx {
     padding: 36px 18px;
