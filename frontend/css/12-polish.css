@@ -597,3 +597,40 @@ aside.min .nv:not(.on):not(.out):hover {
 .hd .av:hover {
   box-shadow: 0 0 0 3px var(--g);
 }
+
+/* ---- activity log clean 1-line cells & toolbar wrap ---- */
+.tb2 {
+  flex-wrap: wrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.lt td:first-child,
+.lt th:first-child {
+  white-space: nowrap;
+}
+.act-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.tg-val {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+@media (max-width: 700px) {
+  .tg-val {
+    white-space: normal;
+    word-break: break-word;
+    max-width: none;
+  }
+  .act-in {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

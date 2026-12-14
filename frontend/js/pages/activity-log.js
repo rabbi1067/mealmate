@@ -11,6 +11,25 @@ import { LOG, S, cu } from '../state/store.js';
 
 const logYm = (l) => l.t.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
 
+function shortDevice(ua) {
+  const s = String(ua || '').trim();
+  if (!s || s === '—') return '';
+  if (/^(Desktop|Mobile|Android|iPhone|iPad)\s*·/i.test(s)) return s;
+  const os = /Android|iPhone|iPad|iPod|Mobile/i.test(s) ? 'Mobile' : 'Desktop';
+  const br = /Edg\//i.test(s)
+    ? 'Edge'
+    : /OPR\/|Opera/i.test(s)
+      ? 'Opera'
+      : /Firefox\//i.test(s)
+        ? 'Firefox'
+        : /Chrome\/|CriOS\//i.test(s)
+          ? 'Chrome'
+          : /Safari\//i.test(s)
+            ? 'Safari'
+            : 'Browser';
+  return `${os} · ${br}`;
+}
+
 export const inP = (l) => {
   const ym = logYm(l);
   if (ym < RET_MIN) return false;
@@ -161,7 +180,10 @@ export function logList() {
         second: '2-digit',
         hour12: true,
       });
-  return `<div class="tw"><table class="rt lg lt"><thead><tr><th>${t('lh')}</th><th>${t('lu')}</th><th>${t('la')}</th><th>${t('target')}</th><th>${t('before')}</th><th>${t('after')}</th><th>${t('lip')} · ${t('ldev')}</th></tr></thead><tbody>${slice.map((l) => `<tr class="lr" data-a="lrow" data-id="${l.id}"><td data-l="${t('lh')}"><div class="cv2">${dd(l)}<div class="mu sm">${tt(l)} · #${bn(l.id)}</div></div></td><td data-l="${t('lu')}"><div class="cv2">${esc(l.w)}<div><span class="ch l">${l.r === '—' ? '—' : t(l.r)}</span></div></div></td><td data-l="${t('la')}"><div class="cv2"><span class="ch ok">${t(l.m)}</span><div>${esc(l.a)}</div></div></td><td data-l="${t('target')}">${esc(l.tg)}${l.rs ? `<div class="mu sm">${t('reason')}: ${esc(l.rs)}</div>` : ''}</td><td data-l="${t('before')}">${dv(l.b, 'b')}</td><td data-l="${t('after')}">${dv(l.af, 'a')}</td><td data-l="${t('lip')}">${showIp(l) ? `<div class="cv2">${esc(l.ip)}<div class="mu sm">${esc(l.dev)}</div></div>` : '—'}</td></tr>`).join('') || `<tr><td colspan="7" class="es">${t('nodata')}</td></tr>`}</tbody></table></div>${pagerH({ page: cur, total: L.length, size: S.lgps, sizes: [10, 25, 50, 100], pAct: 'lgp', sAct: 'lgps' })}`;
+  return `<div class="tw"><table class="rt lg lt"><thead><tr><th>${t('lh')}</th><th>${t('lu')}</th><th>${t('la')}</th><th>${t('target')}</th><th>${t('before')}</th><th>${t('after')}</th><th>${t('lip')} · ${t('ldev')}</th></tr></thead><tbody>${slice.map((l) => {
+    const dev = shortDevice(l.dev);
+    return `<tr class="lr" data-a="lrow" data-id="${l.id}"><td data-l="${t('lh')}"><div class="cv2"><span>${dd(l)}</span><div class="mu sm nowrap">${tt(l)} · #${bn(l.id)}</div></div></td><td data-l="${t('lu')}"><div class="cv2"><span>${esc(l.w)}</span><div><span class="ch l">${l.r === '—' ? '—' : t(l.r)}</span></div></div></td><td data-l="${t('la')}"><div class="act-in"><span class="ch ok">${t(l.m)}</span><span class="nowrap">${esc(l.a)}</span></div></td><td data-l="${t('target')}"><span class="tg-val" title="${esc(l.tg)}">${esc(l.tg)}</span>${l.rs ? `<div class="mu sm">${t('reason')}: ${esc(l.rs)}</div>` : ''}</td><td data-l="${t('before')}">${dv(l.b, 'b')}</td><td data-l="${t('after')}">${dv(l.af, 'a')}</td><td data-l="${t('lip')}">${showIp(l) ? `<div class="cv2"><span class="nowrap">${esc(l.ip)}</span>${dev ? `<div class="mu sm nowrap" title="${esc(l.dev)}">${esc(dev)}</div>` : ''}</div>` : '—'}</td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="es">${t('nodata')}</td></tr>`}</tbody></table></div>${pagerH({ page: cur, total: L.length, size: S.lgps, sizes: [10, 25, 50, 100], pAct: 'lgp', sAct: 'lgps' })}`;
 }
 
 export function logV() {
