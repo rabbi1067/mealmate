@@ -57,6 +57,7 @@ export const S = {
   ups: 10,
   msd: 0,
   msw: 0,
+  bzd: 0,
   pm: {},
   wsh: {},
   mm: false,

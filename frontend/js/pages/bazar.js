@@ -3,7 +3,7 @@ import { apiMutate } from '../api/bootstrap.js';
 import { av, ico } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
-import { CUR, TODAY } from '../core/calendar.js';
+import { CUR, RET_MIN, TODAY, shiftDate } from '../core/calendar.js';
 import { fd, fdl, fmtTm, fx, mf } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { dim, esc, sum } from '../core/utils.js';
@@ -31,24 +31,40 @@ export function bazarV() {
 export const bazarBody = () =>
   S.btab === 'slips' ? slipsList() : S.btab === 'dates' ? bdateList() : bazarList();
 
-export function bazarList() {
-  const m = S.month,
-    q = (S.q.bazar || '').toLowerCase();
-  if (!q && !roster(m).length && !bz(m).length && !big(m).length && !isAdm())
-    return emptyState(
-      'cart',
-      t('esBazarT'),
-      t('esMealMember'),
-      '',
-    );
+export const curBzDay = (m, D) =>
+  S.bzd === 'all' ? 'all' : S.bzd >= 1 && S.bzd <= D ? S.bzd : m === CUR ? TODAY : 1;
+
+export function bzPillsHtml(m, anchorDay, activeDay) {
+  const B = S.lang === 'bn',
+    wd = B
+      ? ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র']
+      : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  return [-3, -2, -1, 0, 1, 2, 3]
+    .map((off) => {
+      const p = shiftDate(m, anchorDay, off),
+        ok = p.ym >= RET_MIN && p.ym <= CUR,
+        on = activeDay !== 'all' && off === 0;
+      return `<button type="button" class="dpill ${on ? 'on' : ''}" data-a="bzday" data-ym="${p.ym}" data-d="${p.day}" aria-label="${fdl(p.ym, p.day)}" aria-pressed="${on}" ${ok ? '' : 'disabled'}><small>${wd[p.wd]}</small><b>${bn(p.day)}</b></button>`;
+    })
+    .join('');
+}
+
+export function bzTitleHtml(m, day) {
+  const isC = m === CUR,
+    lbl = day === 'all' ? `${t('all')} · ${fdl(m, isC ? TODAY : 1).replace(/^\d+\s+/, '')}` : fdl(m, day);
+  return `<b>${lbl}</b><div class="bz-tacts">${isC ? `<button type="button" class="daytoday" data-a="bztoday">${t('todayTag')}</button>` : ''}<button type="button" class="daytoday bz-allbtn ${day === 'all' ? 'on' : ''}" data-a="bzall">${t('all')}</button></div>`;
+}
+
+export function bzCardsHtml(m, day, q) {
   const me = cu(),
     run = m === CUR,
+    byDate = (x) => day === 'all' || !!q || x.d === day,
     dtc = (x) =>
       `<td data-l="${t('dt')}" style="white-space:nowrap">${fdl(m, x.d)}<div class="mu sm">${fmtTm(x.ts)}${x.ut ? ' · ' + t('edited') : ''}</div></td>`;
   const boxes = roster(m)
     .map((u) => {
       const E = bz(m)
-          .filter((x) => x.u === u.id)
+          .filter((x) => x.u === u.id && byDate(x))
           .sort((a, b) => b.d - a.d || b.ts - a.ts),
         F = E.filter(
           (x) => !q || `${u.n} ${x.note} ${x.a} ${fd(m, x.d)}`.toLowerCase().includes(q),
@@ -64,7 +80,7 @@ export function bazarList() {
     })
     .join('');
   const B = big(m)
-    .filter((x) => !q || `${x.p} ${x.a}`.toLowerCase().includes(q))
+    .filter((x) => byDate(x) && (!q || `${x.p} ${x.a}`.toLowerCase().includes(q)))
     .sort((a, b) => b.d - a.d || b.ts - a.ts);
   const br =
     B.map(
@@ -75,10 +91,32 @@ export function bazarList() {
   return `${boro}<div class="mas mas2">${boxes}</div>`;
 }
 
+export function bazarList() {
+  const m = S.month,
+    D = dim(m),
+    q = (S.q.bazar || '').toLowerCase();
+  if (!q && !roster(m).length && !bz(m).length && !big(m).length && !isAdm())
+    return emptyState(
+      'cart',
+      t('esBazarT'),
+      t('esMealMember'),
+      '',
+    );
+  const day = curBzDay(m, D),
+    anchor = day === 'all' ? (m === CUR ? TODAY : 1) : day,
+    prevD = shiftDate(m, anchor, -1),
+    nextD = shiftDate(m, anchor, 1),
+    canPrev = prevD.ym >= RET_MIN && prevD.ym <= CUR,
+    canNext = nextD.ym >= RET_MIN && nextD.ym <= CUR;
+  const scrubber = `<div class="daybar bz-bar" role="region" aria-label="Bazar date scrubber"><div class="daynav"><button type="button" class="daybtn" data-a="bzwk" data-dir="-1" aria-label="Previous day" ${canPrev ? '' : 'disabled'}>‹</button><div class="daytitle" id="bz-dtitle">${bzTitleHtml(m, day)}</div><button type="button" class="daybtn" data-a="bzwk" data-dir="1" aria-label="Next day" ${canNext ? '' : 'disabled'}>›</button></div><div class="daystrip bz-strip" tabindex="0">${bzPillsHtml(m, anchor, day)}</div></div>`;
+  return `${scrubber}<div id="bz-cards">${bzCardsHtml(m, day, q)}</div>`;
+}
+
 export function openBz(id, uid) {
   const m = S.month,
     x = id ? BZ.find((b) => b.id === id) : null,
-    mx = m === CUR ? TODAY : dim(m);
+    mx = m === CUR ? TODAY : dim(m),
+    defDay = typeof S.bzd === 'number' && S.bzd >= 1 && S.bzd <= mx ? S.bzd : mx;
   if (x && !isAdm() && x.u !== S.user) return toast(t('deny'));
   if (!x && m !== CUR) return toast(t('onlycur'));
   if (locked(m)) return toast(t('closedmsg'));
@@ -87,7 +125,7 @@ export function openBz(id, uid) {
     title: x ? t('edit') : t('addb').slice(2),
     msg: x
       ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
-      : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
+      : `${t('dtauto')}: ${fdl(CUR, defDay)} · ${fmtTm(Date.now())}`,
     f: [
       {
         k: 'u',
@@ -99,7 +137,7 @@ export function openBz(id, uid) {
           .filter((r) => r.s === 'active')
           .map((r) => [r.id, r.n]),
       },
-      dateField(x, mx),
+      { k: 'd', t: 'dmy', v: x ? x.d : defDay, mx },
       { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },
       { k: 'n', l: t('note'), v: x ? x.note : '' },
     ],
@@ -140,7 +178,8 @@ export function openBig(id) {
   if (!isAdm()) return toast(t('deny'));
   const m = S.month,
     x = id ? BIG.find((b) => b.id === id) : null,
-    mx = m === CUR ? TODAY : dim(m);
+    mx = m === CUR ? TODAY : dim(m),
+    defDay = typeof S.bzd === 'number' && S.bzd >= 1 && S.bzd <= mx ? S.bzd : mx;
   if (!x && m !== CUR) return toast(t('onlycur'));
   if (locked(m)) return toast(t('closedmsg'));
   S.modal = {
@@ -148,9 +187,9 @@ export function openBig(id) {
     title: x ? t('edit') : t('addbig').slice(2),
     msg: x
       ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
-      : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
+      : `${t('dtauto')}: ${fdl(CUR, defDay)} · ${fmtTm(Date.now())}`,
     f: [
-      dateField(x, mx),
+      { k: 'd', t: 'dmy', v: x ? x.d : defDay, mx },
       { k: 'p', l: t('product'), v: x ? x.p : '' },
       { k: 'q', l: t('qty'), t: 'number', v: x ? x.q : '', s: '.5' },
       { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },

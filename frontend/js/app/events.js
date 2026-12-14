@@ -11,7 +11,7 @@ import { ask, mok } from '../components/modal.js';
 import { avBig, openCpass, setPic } from '../components/profile.js';
 import { cuTot, syncBill } from '../components/room-bill-field.js';
 import { toast } from '../components/toast.js';
-import { CUR, TODAY, YEARS } from '../core/calendar.js';
+import { CUR, RET_MIN, TODAY, YEARS, shiftDate } from '../core/calendar.js';
 import { fd, mlabelEn } from '../core/format.js';
 import { meter } from '../core/password.js';
 import { draw } from '../core/render.js';
@@ -24,7 +24,7 @@ import { t } from '../i18n/i18n.js';
 import { exportLog, logList } from '../pages/activity-log.js';
 import { doLogin, doReg, openForgot } from '../pages/auth.js';
 import { delBdate, openBdate, toggleBdMail } from '../pages/bazar-dates.js';
-import { bazarBody, openBig, openBz } from '../pages/bazar.js';
+import { bazarBody, bzCardsHtml, bzPillsHtml, bzTitleHtml, curBzDay, openBig, openBz } from '../pages/bazar.js';
 import { openBudget, openCfg } from '../pages/dashboard.js';
 import { curMsDay, mealsList, openDay, openRange, refreshMeals, shiftMsDate, stepMeal } from '../pages/meal-sheet.js';
 import { openPayEdit, openPays, payDel } from '../pages/payments.js';
@@ -67,7 +67,45 @@ export function registerEvents() {
       go();
     }
   };
+  const setBzDate = (ym, d, fromDrag = false) => {
+    if (ym < RET_MIN || ym > CUR) return false;
+    S.bzd = d;
+    if (ym === S.month) {
+      const dt = g('bz-dtitle'),
+        st = document.querySelector('.bz-strip'),
+        cards = g('bz-cards'),
+        prevBtn = document.querySelector('[data-a="bzwk"][data-dir="-1"]'),
+        nextBtn = document.querySelector('[data-a="bzwk"][data-dir="1"]');
+      if (dt) dt.innerHTML = bzTitleHtml(ym, d);
+      if (st && d !== 'all') st.innerHTML = bzPillsHtml(ym, d, d);
+      if (cards && !fromDrag) cards.innerHTML = bzCardsHtml(ym, d, (S.q.bazar || '').toLowerCase());
+      else if (cards && fromDrag) cards.innerHTML = bzCardsHtml(ym, d, (S.q.bazar || '').toLowerCase());
+      if (prevBtn && d !== 'all') {
+        const p = shiftDate(ym, d, -1);
+        prevBtn.disabled = p.ym < RET_MIN || p.ym > CUR;
+      }
+      if (nextBtn && d !== 'all') {
+        const n = shiftDate(ym, d, 1);
+        nextBtn.disabled = n.ym < RET_MIN || n.ym > CUR;
+      }
+      return false;
+    }
+    S.y = +ym.slice(0, 4);
+    S.mo = +ym.slice(5, 7);
+    S.pm[S.page] = setMonth(ym);
+    if (!fromDrag) {
+      go();
+      return false;
+    }
+    const dt = g('bz-dtitle'),
+      st = document.querySelector('.bz-strip');
+    if (dt) dt.innerHTML = bzTitleHtml(ym, d);
+    if (st && d !== 'all') st.innerHTML = bzPillsHtml(ym, d, d);
+    return true;
+  };
   let _msSuppressClick = false;
+  let _bzDrag = null;
+  let _bzSuppressClick = false;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
     if (
@@ -258,6 +296,28 @@ export function registerEvents() {
         },
         mstoday: () => {
           setMsDate(CUR, TODAY);
+        },
+        bzday: () => {
+          if (_bzSuppressClick) return;
+          const ym = b.dataset.ym || S.month,
+            d = Math.max(1, +b.dataset.d || 1);
+          setBzDate(ym, d);
+        },
+        bzwk: () => {
+          const D = dim(S.month),
+            curD = curBzDay(S.month, D),
+            anchor = curD === 'all' ? (S.month === CUR ? TODAY : 1) : curD,
+            dir = +b.dataset.dir || 1,
+            nxt = shiftDate(S.month, anchor, dir);
+          setBzDate(nxt.ym, nxt.day);
+        },
+        bztoday: () => {
+          setBzDate(CUR, TODAY);
+        },
+        bzall: () => {
+          S.bzd = S.bzd === 'all' ? (S.month === CUR ? TODAY : 1) : 'all';
+          const lv = g('lv');
+          if (lv) lv.innerHTML = bazarBody();
         },
         mstep: () => stepMeal(u, +b.dataset.dir),
         dayh: () => openDay(+b.dataset.d, 0),
@@ -662,6 +722,24 @@ export function registerEvents() {
   });
   document.addEventListener('pointerdown', (e) => {
     if (e.button && e.button !== 0) return;
+    const bzStrip = e.target.closest('.bz-strip');
+    if (bzStrip) {
+      const D = dim(S.month),
+        curD = curBzDay(S.month, D),
+        anchor = curD === 'all' ? (S.month === CUR ? TODAY : 1) : curD;
+      _bzDrag = {
+        el: bzStrip,
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        baseYm: S.month,
+        baseDay: anchor,
+        lastStep: 0,
+        active: false,
+        pendingGo: false,
+      };
+      return;
+    }
     const strip = e.target.closest('.daystrip');
     if (!strip) return;
     _msDrag = {
@@ -674,6 +752,31 @@ export function registerEvents() {
     };
   });
   document.addEventListener('pointermove', (e) => {
+    if (_bzDrag && e.pointerId === _bzDrag.id) {
+      const dx = e.clientX - _bzDrag.x,
+        dy = e.clientY - _bzDrag.y;
+      if (!_bzDrag.active) {
+        if (Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return;
+        _bzDrag.active = true;
+        _bzDrag.el.classList.add('dragging');
+        try {
+          _bzDrag.el.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      e.preventDefault();
+      const stepW = Math.max(36, (_bzDrag.el.offsetWidth || 280) / 7),
+        steps = Math.round(-dx / stepW),
+        rem = Math.max(-stepW * 0.65, Math.min(stepW * 0.65, dx + steps * stepW));
+      _bzDrag.el.style.transform = `translateX(${rem}px)`;
+      if (steps !== _bzDrag.lastStep) {
+        const nxt = shiftDate(_bzDrag.baseYm, _bzDrag.baseDay, steps);
+        if (nxt.ym >= RET_MIN && nxt.ym <= CUR) {
+          _bzDrag.lastStep = steps;
+          if (setBzDate(nxt.ym, nxt.day, true)) _bzDrag.pendingGo = true;
+        }
+      }
+      return;
+    }
     if (!_msDrag || e.pointerId !== _msDrag.id) return;
     const dx = e.clientX - _msDrag.x;
     const dy = e.clientY - _msDrag.y;
@@ -709,9 +812,33 @@ export function registerEvents() {
       setMsDate(nxt.ym, nxt.day);
     }
   };
+  const endBzDrag = (e) => {
+    if (!_bzDrag || e.pointerId !== _bzDrag.id) return;
+    const d = _bzDrag;
+    _bzDrag = null;
+    if (!d.active) return;
+    d.el.classList.remove('dragging');
+    d.el.style.transform = '';
+    _bzSuppressClick = true;
+    setTimeout(() => {
+      _bzSuppressClick = false;
+    }, 60);
+    if (d.pendingGo) go();
+  };
+  document.addEventListener('pointerup', endBzDrag);
+  document.addEventListener('pointercancel', endBzDrag);
   document.addEventListener('pointerup', endMsDrag);
   document.addEventListener('pointercancel', endMsDrag);
   document.addEventListener('keydown', (e) => {
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && document.activeElement && document.activeElement.closest('.bz-strip')) {
+      e.preventDefault();
+      const D = dim(S.month),
+        curD = curBzDay(S.month, D),
+        anchor = curD === 'all' ? (S.month === CUR ? TODAY : 1) : curD,
+        nxt = shiftDate(S.month, anchor, e.key === 'ArrowLeft' ? -1 : 1);
+      setBzDate(nxt.ym, nxt.day);
+      return;
+    }
     if (e.key === 'Escape' && S.ml) {
       S.ml = null;
       draw();

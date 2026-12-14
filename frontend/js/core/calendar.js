@@ -23,3 +23,19 @@ export const clampMonth = (k) => (!k || k < RET_MIN ? RET_MIN : k > CUR ? CUR : 
 
 export const CY = +CUR.slice(0, 4);
 export const YEARS = [CY - 1, CY];
+
+/** Shift a YYYY-MM + day by delta days using UTC calendar math (DST-safe). */
+export function shiftDate(ym, day, delta) {
+  const y = +ym.slice(0, 4),
+    mo = +ym.slice(5, 7) - 1,
+    dt = new Date(Date.UTC(y, mo, day + delta)),
+    ny = dt.getUTCFullYear(),
+    nm = dt.getUTCMonth() + 1;
+  return {
+    ym: `${ny}-${_p2(nm)}`,
+    y: ny,
+    mo: nm,
+    day: dt.getUTCDate(),
+    wd: (dt.getUTCDay() + 1) % 7,
+  };
+}
