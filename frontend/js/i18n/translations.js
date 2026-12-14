@@ -53,6 +53,7 @@ export const T = {
   ml: ['Meals', 'মিল'],
   paid: ['Paid', 'জমা'],
   due: ['Due', 'বাকি'],
+  actions: ['Actions', 'অ্যাকশন'],
   cost: ['Cost', 'খরচ'],
   gets: ['Gets back', 'পাবে'],
   owes: ['Owes', 'দিবে'],

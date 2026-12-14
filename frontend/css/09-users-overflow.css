@@ -535,7 +535,57 @@
   margin-left: 0;
 }
 .rtb th {
-  white-space: normal;
+  white-space: nowrap;
+}
+.rtb th:first-child,
+.rtb td:first-child {
+  width: 22%;
+  min-width: 170px;
+}
+.rtb .r-act-th,
+.rtb .r-act-td {
+  width: 96px;
+  text-align: center;
+}
+.r-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.r-act .ib2 {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.r-bills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.r-bill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--ln);
+  font-size: 13px;
+}
+.r-bill-chip .rbi {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+.r-bill-name {
+  color: var(--mu);
+  font-weight: 500;
+}
+.r-bill-amt {
+  color: var(--tx);
+  font-weight: 600;
 }
 .rmb {
   display: none;
