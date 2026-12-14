@@ -6,7 +6,7 @@ import { toast } from '../components/toast.js';
 import { CUR, TODAY } from '../core/calendar.js';
 import { fd, fdl, fmtTm, fx, mf } from '../core/format.js';
 import { draw } from '../core/render.js';
-import { esc, sum } from '../core/utils.js';
+import { dim, esc, sum } from '../core/utils.js';
 import { log, rl } from '../domain/activity.js';
 import { calc } from '../domain/calc.js';
 import { lockBanner, locked } from '../domain/month-state.js';
@@ -77,7 +77,8 @@ export function bazarList() {
 
 export function openBz(id, uid) {
   const m = S.month,
-    x = id ? BZ.find((b) => b.id === id) : null;
+    x = id ? BZ.find((b) => b.id === id) : null,
+    mx = m === CUR ? TODAY : dim(m);
   if (x && !isAdm() && x.u !== S.user) return toast(t('deny'));
   if (!x && m !== CUR) return toast(t('onlycur'));
   if (locked(m)) return toast(t('closedmsg'));
@@ -98,33 +99,36 @@ export function openBz(id, uid) {
           .filter((r) => r.s === 'active')
           .map((r) => [r.id, r.n]),
       },
+      dateField(x, mx),
       { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },
       { k: 'n', l: t('note'), v: x ? x.note : '' },
     ],
     focus: 'a',
     fn: (v) => {
       const a = +v.a,
+        dd = pdate(v.d, mx),
         nt = v.n.trim(),
-        sm = (dd, aa, nn) => `${fd(m, dd)} · ${aa} · ${nn || '—'}`;
+        sm = (d2, aa, nn) => `${fd(m, d2)} · ${aa} · ${nn || '—'}`;
       if (x && !isAdm() && x.u !== S.user) return t('deny');
       const ou = isAdm() ? +v.u : x ? x.u : S.user;
       if (!uf(ou)) return t('deny');
+      if (!dd) return t('baddate');
       if (!(a >= 1 && a <= 1e5)) return t('badamt');
       if (nt.length > 60 || /[<>]/.test(nt)) return t('badch');
       if (!rl()) return t('rl');
       if (x) {
         const bf = sm(x.d, x.a, x.note);
-        Object.assign(x, { u: ou, a, note: nt, ut: Date.now() });
-        log('Bazar edit', `${uname(x.u)} · ${fd(m, x.d)}`, null, bf, sm(x.d, a, nt));
+        Object.assign(x, { u: ou, d: dd, a, note: nt, ut: Date.now() });
+        log('Bazar edit', `${uname(x.u)} · ${fd(m, dd)}`, null, bf, sm(dd, a, nt));
         if (x.u !== S.user)
-          notify(x.u, 'info', 'nBaz', 'nBazEM', { d: [m, x.d], a, w: cu().n }, 'bazar', m);
+          notify(x.u, 'info', 'nBaz', 'nBazEM', { d: [m, dd], a, w: cu().n }, 'bazar', m);
       } else {
-        BZ.push({ id: ++ids.uid, u: ou, m, d: TODAY, a, note: nt, ts: Date.now() });
-        log('Bazar add', `${uname(ou)} · ${fd(m, TODAY)}`, null, '—', sm(TODAY, a, nt));
+        BZ.push({ id: ++ids.uid, u: ou, m, d: dd, a, note: nt, ts: Date.now() });
+        log('Bazar add', `${uname(ou)} · ${fd(m, dd)}`, null, '—', sm(dd, a, nt));
       }
       apiMutate(x ? '/api/bazar/' + x.id : '/api/bazar', {
         method: x ? 'PUT' : 'POST',
-        body: { userId: ou, month: m, day: x ? x.d : TODAY, amount: a, note: nt },
+        body: { userId: ou, month: m, day: dd, amount: a, note: nt },
       });
       toast(t('saved'));
     },
@@ -135,7 +139,8 @@ export function openBz(id, uid) {
 export function openBig(id) {
   if (!isAdm()) return toast(t('deny'));
   const m = S.month,
-    x = id ? BIG.find((b) => b.id === id) : null;
+    x = id ? BIG.find((b) => b.id === id) : null,
+    mx = m === CUR ? TODAY : dim(m);
   if (!x && m !== CUR) return toast(t('onlycur'));
   if (locked(m)) return toast(t('closedmsg'));
   S.modal = {
@@ -145,6 +150,7 @@ export function openBig(id) {
       ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
       : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
     f: [
+      dateField(x, mx),
       { k: 'p', l: t('product'), v: x ? x.p : '' },
       { k: 'q', l: t('qty'), t: 'number', v: x ? x.q : '', s: '.5' },
       { k: 'a', l: t('amount'), t: 'number', v: x ? x.a : '' },
@@ -153,23 +159,25 @@ export function openBig(id) {
     fn: (v) => {
       if (!isAdm()) return t('deny');
       const a = +v.a,
+        dd = pdate(v.d, mx),
         q = v.q === '' ? 0 : +v.q,
         p = v.p.trim(),
-        sm = (dd, pp, qq, aa) => `${fd(m, dd)} · ${pp} · ${qq} kg · ${aa}`;
+        sm = (d2, pp, qq, aa) => `${fd(m, d2)} · ${pp} · ${qq} kg · ${aa}`;
+      if (!dd) return t('baddate');
       if (p.length < 2 || /[<>]/.test(p)) return t('badch');
       if (!(a >= 1 && a <= 1e6) || q < 0 || q > 1000) return t('badamt');
       if (!rl()) return t('rl');
       if (x) {
         const bf = sm(x.d, x.p, x.q, x.a);
-        Object.assign(x, { p, q, a, ut: Date.now() });
-        log('Boro Bazar edit', `${p} · ${fd(m, x.d)}`, null, bf, sm(x.d, p, q, a));
+        Object.assign(x, { d: dd, p, q, a, ut: Date.now() });
+        log('Boro Bazar edit', `${p} · ${fd(m, dd)}`, null, bf, sm(dd, p, q, a));
       } else {
-        BIG.push({ id: ++ids.uid, m, p, q, a, d: TODAY, ts: Date.now() });
-        log('Boro Bazar add', `${p} · ${fd(m, TODAY)}`, null, '—', sm(TODAY, p, q, a));
+        BIG.push({ id: ++ids.uid, m, p, q, a, d: dd, ts: Date.now() });
+        log('Boro Bazar add', `${p} · ${fd(m, dd)}`, null, '—', sm(dd, p, q, a));
       }
       apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
         method: x ? 'PUT' : 'POST',
-        body: { month: m, product: p, quantity: q, amount: a, day: x ? x.d : TODAY },
+        body: { month: m, product: p, quantity: q, amount: a, day: dd },
       });
       toast(t('saved'));
     },
