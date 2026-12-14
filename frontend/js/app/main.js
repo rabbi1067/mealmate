@@ -75,10 +75,9 @@ let hasSnap = false;
 if (restoring) {
   try {
     const savedPage = sessionStorage.getItem('mealmate-page');
-    const savedMonth = sessionStorage.getItem('mealmate-month');
+    sessionStorage.removeItem('mealmate-month');
     const validPages = ['dash', 'meals', 'bazar', 'charts', 'stmt', 'room', 'wifi', 'log', 'users'];
     if (savedPage && validPages.includes(savedPage)) S.page = savedPage;
-    if (savedMonth && /^\d{4}-\d{2}$/.test(savedMonth)) setMonth(savedMonth);
   } catch (e) {}
   hasSnap = restoreSnapshot(S.month);
   S.restoring = !hasSnap;

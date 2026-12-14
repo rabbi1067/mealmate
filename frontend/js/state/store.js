@@ -7,9 +7,6 @@ export const setMonth = (k) => {
   S.month = clampMonth(k);
   S.y = +S.month.slice(0, 4);
   S.mo = +S.month.slice(5);
-  try {
-    if (S.user) sessionStorage.setItem('mealmate-month', S.month);
-  } catch (e) {}
   return S.month;
 };
 
@@ -60,6 +57,7 @@ export const S = {
   ups: 10,
   msd: 0,
   msw: 0,
+  pm: {},
   wsh: {},
   mm: false,
   rtab: 'ov',
