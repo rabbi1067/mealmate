@@ -4,7 +4,7 @@ import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
-import { CUR, TODAY, YEARS } from '../core/calendar.js';
+import { CUR, RET_MIN, TODAY, YEARS, shiftDate } from '../core/calendar.js';
 import { fd, fdl, fx, mf, mfull } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { dim, esc, g } from '../core/utils.js';
@@ -101,20 +101,7 @@ export function openDay(d, fu) {
 
 const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
 const _stepTimers = {};
-export function shiftMsDate(ym, day, delta) {
-  const y = +ym.slice(0, 4),
-    mo = +ym.slice(5, 7) - 1,
-    dt = new Date(Date.UTC(y, mo, day + delta)),
-    ny = dt.getUTCFullYear(),
-    nm = dt.getUTCMonth() + 1;
-  return {
-    ym: `${ny}-${String(nm).padStart(2, '0')}`,
-    y: ny,
-    mo: nm,
-    day: dt.getUTCDate(),
-    wd: (dt.getUTCDay() + 1) % 7,
-  };
-}
+export const shiftMsDate = shiftDate;
 
 export const curMsDay = (m, D) =>
   S.msd >= 1 && S.msd <= D ? S.msd : m === CUR ? TODAY : 1;
@@ -122,6 +109,35 @@ export const curMsDay = (m, D) =>
 export function curMsWin(m, D, day) {
   if (D <= 7) return 1;
   return Math.max(1, Math.min(D - 6, day - 3));
+}
+
+export function msTitleHtml(m, day) {
+  return `<b>${fdl(m, day)}</b>${m === CUR ? `<button type="button" class="daytoday" data-a="mstoday">${t('todayTag')}</button>` : ''}`;
+}
+
+export function msPillsHtml(m, day) {
+  const B = S.lang === 'bn',
+    wd = B
+      ? ['শনি', 'রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহ', 'শুক্র']
+      : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  return [-3, -2, -1, 0, 1, 2, 3]
+    .map((off) => {
+      const p = shiftDate(m, day, off),
+        ok = p.ym >= RET_MIN && p.ym <= CUR;
+      return `<button type="button" class="dpill ${off === 0 ? 'on' : ''}" data-a="msday" data-ym="${p.ym}" data-d="${p.day}" aria-label="${fdl(p.ym, p.day)}" aria-pressed="${off === 0}" ${ok ? '' : 'disabled'}><small>${wd[p.wd]}</small><b>${bn(p.day)}</b></button>`;
+    })
+    .join('');
+}
+
+export function msDayBodyHtml(m, day, c, rows, lkd) {
+  const dIdx = day - 1,
+    chip = (r) =>
+      `<span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fx(r.due, 0) : r.due < -0.5 ? t('gets') + ' ' + fx(-r.due, 0) : t('settled')}</span>`;
+  return `<div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
+<div class="mlist">${rows.map((r) => {
+    const dv = r.ml[dIdx] || 0;
+    return `<div class="mrow"><div class="mleft" data-a="cell" data-u="${r.u.id}" data-d="${dIdx}">${av(r.u)}<div style="min-width:0"><div class="mname">${esc(r.u.n)}</div><div class="mmeta"><span>${t('ml')}: <b>${mf(r.tm)}</b></span>${chip(r)}</div></div></div>${!lkd ? `<div class="step"><button type="button" class="sbtn" data-a="mstep" data-u="${r.u.id}" data-dir="-1">−</button><span class="sval">${mf(dv)}</span><button type="button" class="sbtn plus" data-a="mstep" data-u="${r.u.id}" data-dir="1">+</button></div>` : `<span class="sval">${mf(dv)}</span>`}</div>`;
+  }).join('') || `<div class="es">${t('nodata')}</div>`}</div>`;
 }
 
 let _lastSaveToast = 0;
@@ -209,22 +225,12 @@ export function mealsList() {
       )
       .join('') || `<tr><td colspan="${D + 1}" class="es">${t('nodata')}</td></tr>`;
   const day = curMsDay(m, D),
-    dIdx = day - 1,
-    prevD = shiftMsDate(m, day, -1),
-    nextD = shiftMsDate(m, day, 1),
-    strip = [-3, -2, -1, 0, 1, 2, 3]
-      .map((off) => {
-        const p = shiftMsDate(m, day, off),
-          ok = YEARS.includes(p.y);
-        return `<button type="button" class="dpill ${off === 0 ? 'on' : ''}" data-a="msday" data-ym="${p.ym}" data-d="${p.day}" ${ok ? '' : 'disabled'}><small>${wd[p.wd]}</small><b>${bn(p.day)}</b></button>`;
-      })
-      .join('');
-  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="mswk" data-dir="-1" ${YEARS.includes(prevD.y) ? '' : 'disabled'}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC ? `<button type="button" class="daytoday" data-a="mstoday">${t('todayTag')}</button>` : ''}</div><button type="button" class="daybtn" data-a="mswk" data-dir="1" ${YEARS.includes(nextD.y) ? '' : 'disabled'}>›</button></div><div class="daystrip">${strip}</div></div>
-<div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
-<div class="mlist">${rows.map((r) => {
-    const dv = r.ml[dIdx] || 0;
-    return `<div class="mrow"><div class="mleft" data-a="cell" data-u="${r.u.id}" data-d="${dIdx}">${av(r.u)}<div style="min-width:0"><div class="mname">${esc(r.u.n)}</div><div class="mmeta"><span>${t('ml')}: <b>${mf(r.tm)}</b></span>${chip(r)}</div></div></div>${!lkd ? `<div class="step"><button type="button" class="sbtn" data-a="mstep" data-u="${r.u.id}" data-dir="-1">−</button><span class="sval">${mf(dv)}</span><button type="button" class="sbtn plus" data-a="mstep" data-u="${r.u.id}" data-dir="1">+</button></div>` : `<span class="sval">${mf(dv)}</span>`}</div>`;
-  }).join('') || `<div class="es">${t('nodata')}</div>`}</div>`;
+    prevD = shiftDate(m, day, -1),
+    nextD = shiftDate(m, day, 1),
+    canPrev = prevD.ym >= RET_MIN && prevD.ym <= CUR,
+    canNext = nextD.ym >= RET_MIN && nextD.ym <= CUR;
+  const cals = `<div class="daybar" role="region" aria-label="Meal date scrubber"><div class="daynav"><button type="button" class="daybtn" data-a="mswk" data-dir="-1" aria-label="Previous day" ${canPrev ? '' : 'disabled'}>‹</button><div class="daytitle" id="ms-dtitle">${msTitleHtml(m, day)}</div><button type="button" class="daybtn" data-a="mswk" data-dir="1" aria-label="Next day" ${canNext ? '' : 'disabled'}>›</button></div><div class="daystrip" tabindex="0">${msPillsHtml(m, day)}</div></div>
+<div id="ms-daybody">${msDayBodyHtml(m, day, c, rows, lkd)}</div>`;
   const boxes = rows
     .map((r) => {
       const pc = r.mc > 0 ? Math.min(100, (r.paid / r.mc) * 100) : r.paid > 0 ? 100 : 0;
