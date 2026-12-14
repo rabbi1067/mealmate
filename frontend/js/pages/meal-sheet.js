@@ -109,6 +109,7 @@ export function curMsWin(m, D, day) {
   return Math.max(1, Math.min(D - 6, day - 3));
 }
 
+let _lastSaveToast = 0;
 export function stepMeal(uid, dir) {
   const m = S.month,
     c = calc(m);
@@ -130,6 +131,11 @@ export function stepMeal(uid, dir) {
   patchMealCache(m, uid, d, next);
   const lv = g('lv');
   if (lv) lv.innerHTML = mealsList();
+  const now = Date.now();
+  if (now - _lastSaveToast > 1500) {
+    _lastSaveToast = now;
+    toast(t('saved'), 'ok', true);
+  }
   const key = `${m}:${day}:${uid}`;
   clearTimeout(_stepTimers[key]);
   _stepTimers[key] = setTimeout(async () => {
@@ -139,7 +145,6 @@ export function stepMeal(uid, dir) {
         body: { month: m, day, entries: [{ userId: uid, value: next }] },
       });
       patchMealCache(m, uid, d, next);
-      toast(t('saved'), 'ok', true);
     } catch (e) {
       a[d] = old;
       patchMealCache(m, uid, d, old);
