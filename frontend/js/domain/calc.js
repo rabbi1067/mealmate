@@ -53,7 +53,7 @@ export function calc(m) {
       if (!r) return;
       const tm = num(sr, ['totalMeals', 'meals', 'tm']);
       if (tm !== undefined) r.tm = tm;
-      const sp = num(sr, ['spent', 'bazar', 'sp']);
+      const sp = num(sr, ['bazarSpent', 'spent', 'bazar', 'sp']);
       if (sp !== undefined) r.sp = sp;
       const pd2 = num(sr, ['paid']);
       if (pd2 !== undefined) r.paid = pd2;

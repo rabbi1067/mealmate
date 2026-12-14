@@ -64,12 +64,12 @@ export function bazarList() {
     })
     .join('');
   const B = big(m)
-    .filter((x) => !q || `${x.p} ${x.a}`.toLowerCase().includes(q))
+    .filter((x) => !q || `${x.p} ${x.a} ${x.q || ''} ${fd(m, x.d)}`.toLowerCase().includes(q))
     .sort((a, b) => b.d - a.d || b.ts - a.ts);
   const br =
     B.map(
       (x) =>
-        `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td style="white-space:nowrap">${isAdm() && !locked(m) ? ico('gedit', x.id, t('edit'), '✎') + ' ' + ico('gdel', x.id, t('delete'), '✕') : ''}</td></tr>`,
+        `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td data-l="${isAdm() && !locked(m) ? t('actions') : ''}" style="white-space:nowrap">${isAdm() && !locked(m) ? ico('gedit', x.id, t('edit'), '✎') + ' ' + ico('gdel', x.id, t('delete'), '✕') : ''}</td></tr>`,
     ).join('') || `<tr><td colspan="5" class="es">${t('noentries')}</td></tr>`;
   const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp bzt" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
   return `${boro}<div class="mas mas2">${boxes}</div>`;
@@ -162,12 +162,12 @@ export function openBig(id) {
       if (!isAdm()) return t('deny');
       const a = +v.a,
         dd = pdate(v.d, mx),
-        q = v.q === '' ? 0 : +v.q,
+        q = String(v.q || '').trim() === '' ? 0 : +v.q,
         p = v.p.trim(),
         sm = (d2, pp, qq, aa) => `${fd(m, d2)} · ${pp} · ${qq} kg · ${aa}`;
       if (!dd) return t('baddate');
-      if (p.length < 2 || /[<>]/.test(p)) return t('badch');
-      if (!(a >= 1 && a <= 1e6) || q < 0 || q > 1000) return t('badamt');
+      if (p.length < 2 || p.length > 120 || /[<>]/.test(p)) return t('badch');
+      if (!(a >= 1 && a <= 1e6) || !isFinite(q) || q < 0 || q > 1000) return t('badamt');
       if (!rl()) return t('rl');
       if (x) {
         const bf = sm(x.d, x.p, x.q, x.a);

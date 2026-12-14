@@ -23,14 +23,15 @@ export function stmtInner(c) {
     .join('');
   const st = c.rows
     .map((r) => {
-      const bs = balStatus(r.due, r.mc, r.paid);
-      return `<tr><td>${esc(r.u.n)}</td><td>${mf(r.tm)}</td><td>${fx(r.mc)}</td><td>${fx(r.sp, 0)}</td><td>${fx(r.paid, 0)}</td><td class="${r.due > 0.5 ? 'po' : 'pg'}">${fx(Math.abs(r.due))}</td><td>${t(bs.kind)}</td></tr>`;
+      const bs = balStatus(r.due, r.mc, r.paid),
+        sc = bs.kind === 'owes' ? 'po' : bs.kind === 'nodues' ? 'pm' : 'pg';
+      return `<tr><td>${esc(r.u.n)}</td><td>${mf(r.tm)}</td><td>${fx(r.mc)}</td><td>${fx(r.sp, 0)}</td><td>${fx(r.paid, 0)}</td><td class="${sc}">${fx(Math.abs(r.due))}</td><td>${t(bs.kind)}</td></tr>`;
     })
     .join('');
   return `<div class="ph"><div>${paperLogo()}<div class="pm">${t('stmt')}</div></div><div style="text-align:right"><b style="font-size:18px">${mfull(m)}</b><div class="pm">${t('gen')} ${fmtD(Date.now())} · ${esc(cu().n)}</div></div></div>
 <div class="pk"><div><small>${t('mbtot')}</small><b>${fx(c.bs, 0)}</b></div><div><small>${t('bigtot')}</small><b>${fx(c.bg, 0)}</b></div><div><small>${t('gtot')}</small><b>${fx(c.cost, 0)}</b></div><div><small>${t('tmeals')}</small><b>${mf(c.T)}</b></div><div><small>${t('rate')}</small><b>${fx(c.rate)}</b></div><div><small>${t('coll')}</small><b>${fx(c.paid, 0)}</b></div></div>
 <h4>${t('bazp')}</h4><div class="po2"><table class="pt"><thead><tr><th>${t('mem')}</th><th>${t('entries')}</th><th>${t('amount')}</th></tr></thead><tbody>${bzr}</tbody><tfoot><tr><td colspan="2">${t('mbtot')}</td><td>${fx(c.bs, 0)}</td></tr><tr><td colspan="2">${t('bigtot')}</td><td>${fx(c.bg, 0)}</td></tr><tr><td colspan="2">${t('gtot')}</td><td>${fx(c.cost, 0)}</td></tr></tfoot></table></div>
-<h4>${t('setp')}</h4><div class="po2 mxt"><table class="pt dense"><thead><tr><th>${t('mem')}</th><th>${t('ml')}</th><th>${t('cost')}</th><th>${t('spent')}</th><th>${t('paid')}</th><th>${t('bal')}</th><th>${t('status')}</th></tr></thead><tbody>${st}</tbody><tfoot><tr><td>${t('tot')}</td><td>${mf(c.T)}</td><td>${fx(c.cost)}</td><td>${fx(c.bs, 0)}</td><td>${fx(c.paid, 0)}</td><td>${fx(Math.abs(net))}</td><td>${t(balStatus(net, c.cost, c.paid).kind)}</td></tr></tfoot></table></div><div class="mxm">${c.rows.map((r) => `<div class="mxr"><div class="mxh"><b>${esc(r.u.n)}</b><span><span class="pm">${t('cost')}</span> <b>${fx(r.mc)}</b></span></div><div class="pm">${t('ml')} ${mf(r.tm)} · ${t('spent')} ${fx(r.sp, 0)}</div><div class="mxf"><span>${t('paid')} ${fx(r.paid, 0)}</span><span class="${r.due > 0.5 ? 'po' : 'pg'}">${t(balStatus(r.due, r.mc, r.paid).kind)} ${fx(Math.abs(r.due))}</span></div></div>`).join('')}</div>`;
+<h4>${t('setp')}</h4><div class="po2 mxt"><table class="pt dense"><thead><tr><th>${t('mem')}</th><th>${t('ml')}</th><th>${t('cost')}</th><th>${t('spent')}</th><th>${t('paid')}</th><th>${t('bal')}</th><th>${t('status')}</th></tr></thead><tbody>${st}</tbody><tfoot><tr><td>${t('tot')}</td><td>${mf(c.T)}</td><td>${fx(c.cost)}</td><td>${fx(c.bs, 0)}</td><td>${fx(c.paid, 0)}</td><td>${fx(Math.abs(net))}</td><td>${t(balStatus(net, c.cost, c.paid).kind)}</td></tr></tfoot></table></div><div class="mxm">${c.rows.map((r) => { const bs = balStatus(r.due, r.mc, r.paid), sc = bs.kind === 'owes' ? 'po' : bs.kind === 'nodues' ? 'pm' : 'pg', lbl = bs.amt ? `${t(bs.kind)} ${fx(bs.amt)}` : t(bs.kind); return `<div class="mxr"><div class="mxh"><b>${esc(r.u.n)}</b><span><span class="pm">${t('cost')}</span> <b>${fx(r.mc)}</b></span></div><div class="pm">${t('ml')} ${mf(r.tm)} · ${t('spent')} ${fx(r.sp, 0)}</div><div class="mxf"><span>${t('paid')} ${fx(r.paid, 0)}</span><span class="${sc}">${lbl}</span></div></div>`; }).join('')}</div>`;
 }
 
 export function indInner(c, uid) {
@@ -42,13 +43,9 @@ export function indInner(c, uid) {
       .filter((x) => x.u === uid)
       .sort((a, b) => a.d - b.d || a.ts - b.ts),
     bal = r.due,
-    cls = bal > 0.5 ? 'po' : bal < -0.5 ? 'pg' : '',
-    txt =
-      bal > 0.5
-        ? `${t('owes')} ${fx(bal)}`
-        : bal < -0.5
-          ? `${t('gets')} ${fx(-bal)}`
-          : t(balStatus(bal, r.mc, r.paid).kind);
+    bs = balStatus(bal, r.mc, r.paid),
+    cls = bs.kind === 'owes' ? 'po' : bs.kind === 'gets' || bs.kind === 'settled' ? 'pg' : '',
+    txt = bs.amt ? `${t(bs.kind)} ${fx(bs.amt)}` : t(bs.kind);
   const rows =
     es
       .map(
