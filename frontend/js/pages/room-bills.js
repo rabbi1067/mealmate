@@ -11,7 +11,7 @@ import { log, rl } from '../domain/activity.js';
 import { notify } from '../domain/notifications.js';
 import { RT, RTI, notifyRoom, rcalc, rdesc, rmem, rname, rpart } from '../domain/room.js';
 import { bn, t } from '../i18n/i18n.js';
-import { RM, S, cu, isAdm, uf } from '../state/store.js';
+import { RM, S, cu, ids, isAdm, uf } from '../state/store.js';
 
 export function openRoomPaid(uid) {
   if (!isAdm()) return;
