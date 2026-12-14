@@ -200,15 +200,19 @@ main {
   .ht-top {
     display: flex;
     align-items: center;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 3px 6px;
     min-width: 0;
   }
   .ht h1 {
     font-size: 18px;
     line-height: 1.15;
+    flex: 0 1 auto;
+    max-width: 100%;
   }
   .ht-st {
-    flex: none;
+    flex: 0 1 auto;
+    max-width: 100%;
   }
   .ht-st .ch {
     font-size: 10.5px;
