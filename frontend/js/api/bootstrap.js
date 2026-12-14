@@ -558,6 +558,11 @@ export function touchMutation() {
 export function patchMealCache(month, uid, dayIdx, value) {
   _mutSeq++;
   const m = month || S.month;
+  if (SRV.month === m) {
+    SRV.dashboard = null;
+    SRV.analytics = null;
+    SRV.settlement = null;
+  }
   const e = _bootCache.get(m);
   if (e && _obj(e.d)) {
     const meals = (e.d.meals = e.d.meals || {});
@@ -565,6 +570,27 @@ export function patchMealCache(month, uid, dayIdx, value) {
     const arr = (meals[k] = Array.isArray(meals[k]) ? meals[k] : []);
     while (arr.length <= dayIdx) arr.push(0);
     arr[dayIdx] = value;
+    e.d.dashboard = null;
+    e.d.analytics = null;
+    e.d.settlement = null;
+    e.t = Date.now();
+    saveSnapshot(m, e.d);
+  }
+}
+
+export function invalidateMonthSummary(month) {
+  _mutSeq++;
+  const m = month || S.month;
+  if (SRV.month === m) {
+    SRV.dashboard = null;
+    SRV.analytics = null;
+    SRV.settlement = null;
+  }
+  const e = _bootCache.get(m);
+  if (e && _obj(e.d)) {
+    e.d.dashboard = null;
+    e.d.analytics = null;
+    e.d.settlement = null;
     e.t = Date.now();
     saveSnapshot(m, e.d);
   }

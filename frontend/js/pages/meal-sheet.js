@@ -72,6 +72,7 @@ export function openDay(d, fu) {
         const a = (o[u.id] = o[u.id] || []);
         while (a.length < d) a.push(0);
         a[d] = x;
+        patchMealCache(m, u.id, d, x);
         log('Meal edit', `${u.n} · ${fd(m, d + 1)}`, null, `Meals: ${old}`, `Meals: ${x}`);
         if (u.id !== S.user)
           notify(
@@ -278,6 +279,7 @@ export function openRange(uid0) {
         for (let d = a - 1; d < b; d++) {
           if (arr[d] !== x) c1++;
           arr[d] = x;
+          patchMealCache(m, u.id, d, x);
         }
         if (!c1) return;
         ch++;

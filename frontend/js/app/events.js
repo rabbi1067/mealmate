@@ -52,6 +52,8 @@ import {
 
 export function registerEvents() {
   let _qT = 0;
+  let _msDrag = null;
+  let _msSuppressClick = false;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
     if (
@@ -227,6 +229,7 @@ export function registerEvents() {
         },
         cell: () => openDay(+b.dataset.d, u),
         msday: () => {
+          if (_msSuppressClick) return;
           S.msd = Math.max(1, +b.dataset.d || 1);
           const lv = g('lv');
           if (lv) lv.innerHTML = mealsList();
@@ -647,6 +650,64 @@ export function registerEvents() {
       if (S.page === 'log') g('lv').innerHTML = logList();
     }
   });
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    const strip = e.target.closest('.daystrip');
+    if (!strip) return;
+    _msDrag = {
+      el: strip,
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dx: 0,
+      active: false,
+    };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!_msDrag || e.pointerId !== _msDrag.id) return;
+    const dx = e.clientX - _msDrag.x;
+    const dy = e.clientY - _msDrag.y;
+    if (!_msDrag.active) {
+      if (Math.abs(dx) < 7 || Math.abs(dx) <= Math.abs(dy)) return;
+      _msDrag.active = true;
+      _msDrag.el.classList.add('dragging');
+      try {
+        _msDrag.el.setPointerCapture(e.pointerId);
+      } catch (_) {}
+    }
+    _msDrag.dx = Math.max(-160, Math.min(160, dx));
+    _msDrag.el.style.transform = `translateX(${_msDrag.dx}px)`;
+  });
+  const endMsDrag = (e) => {
+    if (!_msDrag || e.pointerId !== _msDrag.id) return;
+    const d = _msDrag;
+    _msDrag = null;
+    if (!d.active) return;
+    d.el.classList.remove('dragging');
+    d.el.style.transform = '';
+    _msSuppressClick = true;
+    setTimeout(() => {
+      _msSuppressClick = false;
+    }, 60);
+    if (Math.abs(d.dx) >= 20) {
+      const D = dim(S.month);
+      if (D > 7) {
+        const curD = curMsDay(S.month, D);
+        const curW = curMsWin(S.month, D, curD);
+        const pw = Math.max(32, (d.el.offsetWidth || 280) / 7);
+        const shift = Math.max(1, Math.min(7, Math.round(Math.abs(d.dx) / pw)));
+        const dir = d.dx < 0 ? 1 : -1;
+        const maxW = Math.max(1, D - 6);
+        const nextW = Math.max(1, Math.min(maxW, curW + dir * shift));
+        S.msw = nextW;
+        S.msd = Math.max(nextW, Math.min(Math.min(D, nextW + 6), curD + dir * shift));
+        const lv = g('lv');
+        if (lv) lv.innerHTML = mealsList();
+      }
+    }
+  };
+  document.addEventListener('pointerup', endMsDrag);
+  document.addEventListener('pointercancel', endMsDrag);
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && S.ml) {
       S.ml = null;

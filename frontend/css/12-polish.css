@@ -424,6 +424,7 @@ main {
     border-radius: 16px;
     padding: 12px;
     margin-bottom: 12px;
+    overflow: hidden;
   }
   .daynav {
     display: flex;
@@ -471,6 +472,16 @@ main {
     display: grid;
     grid-template-columns: repeat(7, 1fr);
     gap: 6px;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  .daystrip.dragging {
+    cursor: grabbing;
+    transition: none;
   }
   .dpill {
     border: 1px solid var(--ln);
@@ -483,7 +494,11 @@ main {
     transition:
       background-color 0.14s ease,
       border-color 0.14s ease,
-      color 0.14s ease;
+      color 0.14s ease,
+      transform 0.1s ease;
+  }
+  .dpill:active {
+    transform: scale(0.95);
   }
   .dpill small {
     display: block;
