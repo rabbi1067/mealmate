@@ -1054,40 +1054,45 @@ aside.min .nv:not(.on):not(.out):hover {
     flex-wrap: wrap;
   }
   .apill {
+    width: auto;
+    height: auto;
+    min-height: 32px;
     border-radius: 9px;
-    padding: 5px 10px;
-    font-size: 12px;
+    padding: 6px 12px;
+    font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
   }
   .apill svg.i {
     width: 14px;
     height: 14px;
+    flex: none;
   }
-  .apill.ed {
+  .apill.edt {
     background: rgba(81, 70, 143, 0.1);
     color: var(--lt);
     border: 1px solid rgba(81, 70, 143, 0.22);
   }
-  .apill.bl {
+  .apill.blk {
     background: rgba(217, 138, 22, 0.12);
     color: #b56e08;
     border: 1px solid rgba(217, 138, 22, 0.28);
   }
-  .apill.ok {
+  .apill.unb {
     background: var(--g);
     color: var(--gt);
     border: 1px solid rgba(53, 96, 58, 0.28);
   }
-  .apill.dl {
+  .apill.del {
     background: rgba(214, 69, 49, 0.1);
     color: var(--bd);
     border: 1px solid rgba(214, 69, 49, 0.24);
   }
-  :root[data-theme='dark'] .apill.bl {
+  :root[data-theme='dark'] .apill.blk {
     color: #f5b942;
   }
   .lcard {
