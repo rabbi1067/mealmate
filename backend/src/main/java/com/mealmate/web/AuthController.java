@@ -4,6 +4,7 @@ import com.mealmate.domain.AppUser;
 import com.mealmate.domain.PasswordReset;
 import com.mealmate.domain.RefreshToken;
 import com.mealmate.repo.Dao;
+import com.mealmate.security.AuthPrincipal;
 import com.mealmate.security.JwtService;
 import com.mealmate.service.AdminNotificationService;
 import com.mealmate.service.AuditService;
@@ -27,12 +28,13 @@ public class AuthController extends Base {
     private final AuditService audit;
     private final MailService mail;
     private final AdminNotificationService adminNotify;
+    private final MiscController misc;
     private final SecureRandom random = new SecureRandom();
 
     public AuthController(Dao dao, JwtService jwt, PasswordEncoder encoder, AuditService audit,
-                          MailService mail, AdminNotificationService adminNotify) {
+                          MailService mail, AdminNotificationService adminNotify, MiscController misc) {
         super(dao); this.jwt = jwt; this.encoder = encoder; this.audit = audit;
-        this.mail = mail; this.adminNotify = adminNotify;
+        this.mail = mail; this.adminNotify = adminNotify; this.misc = misc;
     }
 
     private AppUser byEmail(String email) {
@@ -72,7 +74,9 @@ public class AuthController extends Base {
     }
 
     @PostMapping("/login")
-    public Map<String, Object> login(@Valid @RequestBody Dtos.LoginRequest r) {
+    public Map<String, Object> login(@Valid @RequestBody Dtos.LoginRequest r,
+                                     @RequestParam(required = false) String bootstrap,
+                                     @RequestParam(required = false) String month) {
         AppUser u = byEmail(r.email());
         if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
             throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
@@ -81,7 +85,11 @@ public class AuthController extends Base {
         if ("blocked".equals(u.status))
             throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
         audit.logAs(u, "Login", "security", u.email);
-        return issueTokens(u);
+        Map<String, Object> out = new java.util.LinkedHashMap<>(issueTokens(u));
+        if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
+            out.put("bootstrap", misc.bootstrapFor(new AuthPrincipal(u.id, u.email, u.role, u.name), month));
+        }
+        return out;
     }
 
     /** Refresh-token rotation: the presented token is revoked and a fresh pair issued. */

@@ -158,7 +158,11 @@ public class MiscController extends Base {
     @GetMapping("/bootstrap")
     @Transactional(readOnly = true)
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month) {
-        AuthPrincipal me = me();
+        return bootstrapFor(me(), month);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> bootstrapFor(AuthPrincipal me, String month) {
         String m = monthOrCurrent(month);
         long ver = dao.version();
         if (bootCacheVer != ver) {

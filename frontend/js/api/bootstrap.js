@@ -458,6 +458,15 @@ export function restoreSnapshot(month) {
 export function invalidateBootstrap(month) {
   _bootCache.delete(month || S.month);
 }
+export function applyLoginBootstrap(month, d) {
+  const m = month || S.month;
+  if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
+  _bootCache.set(m, { d, t: Date.now() });
+  saveSnapshot(m, d);
+  applyBootstrap(d);
+  S.apiErr = '';
+  return true;
+}
 function _pruneOtherMonths(keep) {
   [..._bootCache.keys()].forEach((k) => {
     if (k !== keep) _bootCache.delete(k);
