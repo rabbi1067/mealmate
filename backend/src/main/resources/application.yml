@@ -46,7 +46,7 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
   mail:
-    host: ${MAIL_HOST:}
+    host: ${MAIL_HOST:smtp.gmail.com}
     port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}

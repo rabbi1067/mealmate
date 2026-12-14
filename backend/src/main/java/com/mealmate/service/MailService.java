@@ -6,6 +6,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -29,6 +30,9 @@ public class MailService {
     private static final Logger log = LoggerFactory.getLogger(MailService.class);
     public static final String BRAND = "MealMate";
     public static final String TAGLINE = "ENGINEER BROTHERS";
+    public static final String WEBSITE_URL = "https://mealmate-engineer-brothers.vercel.app";
+    public static final String WHATSAPP_URL = "https://chat.whatsapp.com/EJtVmIAAM6n82ddhA3C4XQ";
+    public static final String ADDRESS = "Nikunja 2, Road No. 9, House No. 12, Dhaka";
     public static final String GREEN = "#2F4A33";
     public static final String CORAL = "#E8694D";
 
@@ -36,18 +40,35 @@ public class MailService {
     private final AuditService audit;
     private final String host;
     private final String from; // always MAIL_USERNAME — the one mailbox that sends everything
+    private final String password;
     private final String logoUrl;
 
     public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
-                       @Value("${spring.mail.host:}") String host,
-                       @Value("${spring.mail.username:}") String username,
-                       @Value("${mealmate.mail-logo-url:}") String logoUrl) {
+                       String host, String username, String logoUrl) {
         this.sender = sender; this.audit = audit; this.host = host;
         this.from = username == null ? "" : username.trim();
+        this.password = null;
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
-    public boolean configured() { return host != null && !host.isBlank() && !from.isBlank() && sender.getIfAvailable() != null; }
+    @Autowired
+    public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
+                       @Value("${spring.mail.host:}") String host,
+                       @Value("${spring.mail.username:}") String username,
+                       @Value("${spring.mail.password:}") String password,
+                       @Value("${mealmate.mail-logo-url:}") String logoUrl) {
+        this.sender = sender; this.audit = audit; this.host = host;
+        this.from = username == null ? "" : username.trim();
+        this.password = password == null ? "" : password.trim();
+        this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
+    }
+
+    public boolean configured() {
+        return host != null && !host.isBlank()
+                && !from.isBlank()
+                && (password == null || !password.isBlank())
+                && sender.getIfAvailable() != null;
+    }
 
     public boolean sendBazarReminder(AppUser u, BazarDate d, String startDate) {
         return send(u.email, reminderSubject(startDate),
@@ -136,17 +157,55 @@ public class MailService {
     }
 
     public static String statementHtml(String heading, String body, String signInUrl, String logoUrl) {
-        StringBuilder paras = new StringBuilder();
-        for (String line : (body == null ? "" : body.strip()).split("\\n")) {
-            if (line.isBlank()) continue;
-            paras.append("<p style=\"margin:0 0 8px\">").append(esc(line.strip())).append("</p>");
+        StringBuilder intro = new StringBuilder();
+        StringBuilder rows = new StringBuilder();
+        StringBuilder outro = new StringBuilder();
+        boolean inTable = false;
+        for (String rawLine : (body == null ? "" : body.strip()).split("\\n")) {
+            String line = rawLine.strip();
+            if (line.isEmpty()) continue;
+            String clean = line.startsWith("•") ? line.substring(1).strip() : line;
+            int colon = clean.indexOf(':');
+            boolean isKv = colon > 0 && colon < 32 && !clean.startsWith("http") && !clean.toLowerCase().startsWith("here is")
+                    && !clean.toLowerCase().startsWith("hello") && !clean.toLowerCase().startsWith("dear");
+            boolean isBalance = clean.equalsIgnoreCase("Settled") || clean.startsWith("You owe")
+                    || clean.startsWith("You get back") || clean.startsWith("হিসাব")
+                    || clean.startsWith("আপনি দিবেন") || clean.startsWith("আপনি পাবেন");
+            if (isKv || isBalance) {
+                inTable = true;
+                String k = isKv ? clean.substring(0, colon).strip() : "Status";
+                String v = isKv ? clean.substring(colon + 1).strip() : clean;
+                String valHtml = isBalance || k.equalsIgnoreCase("You owe") || k.equalsIgnoreCase("You get back")
+                        ? "<span style=\"display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;background:"
+                                + (clean.contains("owe") || clean.contains("দিবেন") ? "#fde8e4;color:#b42318" : "#e6f4ea;color:#1b5e20")
+                                + "\">" + esc(isKv && !isBalance ? v : clean) + "</span>"
+                        : "<b style=\"color:#1c2b22\">" + esc(v) + "</b>";
+                rows.append("<tr><td style=\"padding:9px 14px;border-bottom:1px solid #eef1ee;color:#5b6b5f;font-size:13.5px\">")
+                        .append(esc(k))
+                        .append("</td><td style=\"padding:9px 14px;border-bottom:1px solid #eef1ee;text-align:right;font-size:13.5px\">")
+                        .append(valHtml)
+                        .append("</td></tr>");
+            } else if (!inTable) {
+                intro.append("<p style=\"margin:0 0 10px;line-height:1.55;color:#2c3b31;font-size:14px\">")
+                        .append(esc(line)).append("</p>");
+            } else {
+                outro.append("<p style=\"margin:0 0 6px;line-height:1.5;color:#4a5a4f;font-size:13.5px\">")
+                        .append(esc(line)).append("</p>");
+            }
         }
-        String link = isHostedUrl(signInUrl)
-                ? "<p style=\"margin:16px 0 0\"><a href=\"" + esc(signInUrl.trim())
-                        + "\" style=\"background:" + GREEN + ";color:#ffffff;text-decoration:none;"
-                        + "padding:10px 22px;border-radius:8px;display:inline-block\">Open MealMate</a></p>"
+        String tableHtml = rows.length() > 0
+                ? "<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:14px 0;border:1px solid #e3e8e3;border-radius:10px;border-collapse:separate;overflow:hidden;background:#fafbfa\">"
+                        + rows + "</table>"
                 : "";
-        return wrapHtml(logoUrl, heading, paras + link);
+        String noteHtml = outro.length() > 0
+                ? "<div style=\"margin:14px 0 0;padding:12px 14px;border-left:3px solid " + GREEN
+                        + ";background:#f3f7f4;border-radius:0 8px 8px 0\">" + outro + "</div>"
+                : "";
+        String url = isHostedUrl(signInUrl) ? signInUrl.trim() : WEBSITE_URL;
+        String cta = "<p style=\"margin:20px 0 4px;text-align:center\"><a href=\"" + esc(url)
+                + "\" style=\"background:" + GREEN + ";color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;"
+                + "padding:12px 26px;border-radius:8px;display:inline-block\">Open MealMate Dashboard &rarr;</a></p>";
+        return wrapHtml(logoUrl, "Verified Monthly Statement", heading, intro.toString() + tableHtml + noteHtml + cta);
     }
 
     public static String approvedSubject() {
@@ -201,30 +260,43 @@ public class MailService {
     }
 
     private static String footerText() {
-        return "\nThank you,\n" + BRAND + "\n" + TAGLINE + "\n";
+        return "\nThank you,\n" + BRAND + " — " + TAGLINE + "\n"
+                + "Website: " + WEBSITE_URL + "\n"
+                + "WhatsApp Group: " + WHATSAPP_URL + "\n"
+                + "Address: " + ADDRESS + "\n";
     }
 
-    /** Green brand header + coral accent bar + body + tagline footer. Logo only if hosted URL. */
+    /** Modern card layout with status pill, clean body, CTA, WhatsApp + Website footer & address. */
     static String wrapHtml(String logoUrl, String heading, String bodyHtml) {
+        return wrapHtml(logoUrl, BRAND + " · " + TAGLINE, heading, bodyHtml);
+    }
+
+    static String wrapHtml(String logoUrl, String badge, String heading, String bodyHtml) {
         String logo = isHostedUrl(logoUrl)
                 ? "<img src=\"" + esc(logoUrl.trim()) + "\" alt=\"" + BRAND
-                        + "\" height=\"48\" style=\"display:block;margin:0 0 10px\"/>"
+                        + "\" height=\"36\" style=\"display:block;margin:0 0 12px\"/>"
                 : "";
-        return "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#1c2b22;max-width:520px;"
-                + "margin:0 auto;border:1px solid #e3e8e3;border-radius:10px;overflow:hidden\">"
-                + "<div style=\"background:" + GREEN + ";color:#ffffff;padding:20px 24px\">"
+        return "<div style=\"background:#f5f7f5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#1c2b22\">"
+                + "<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e3e8e3;border-radius:14px;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,0.04)\">"
+                + "<div style=\"height:5px;background:linear-gradient(90deg," + GREEN + "," + CORAL + ")\"></div>"
+                + "<div style=\"padding:24px 26px 20px\">"
                 + logo
-                + "<div style=\"font-size:24px;font-weight:bold;line-height:1.2\">" + BRAND + "</div>"
-                + "<div style=\"font-size:11px;letter-spacing:3px;color:" + CORAL + ";margin-top:4px\">"
-                + TAGLINE + "</div></div>"
-                + "<div style=\"height:4px;background:" + CORAL + "\"></div>"
-                + "<div style=\"padding:20px 24px\">"
-                + "<h2 style=\"color:" + GREEN + ";margin:0 0 14px;font-size:18px\">" + esc(heading) + "</h2>"
+                + "<span style=\"display:inline-block;padding:4px 12px;border-radius:999px;background:#e6f4ea;color:" + GREEN
+                + ";font-size:11.5px;font-weight:700;letter-spacing:0.3px;margin-bottom:12px\">" + esc(badge) + "</span>"
+                + "<h2 style=\"color:#111c14;margin:0 0 14px;font-size:21px;line-height:1.3\">" + esc(heading) + "</h2>"
                 + bodyHtml
-                + "<p style=\"margin:18px 0 0\">Thank you,<br/><b>" + BRAND + "</b></p></div>"
-                + "<div style=\"padding:12px 24px;background:#f4f6f4;color:#5b6b5f;font-size:11px;"
-                + "letter-spacing:2px;text-align:center\">" + BRAND + " &middot; " + TAGLINE + "</div>"
-                + "</div>";
+                + "</div>"
+                + "<div style=\"padding:18px 26px 20px;background:#fafbfa;border-top:1px solid #eef1ee;text-align:center\">"
+                + "<div style=\"font-size:10.5px;font-weight:700;letter-spacing:1.4px;color:#6c7b70;margin-bottom:12px\">"
+                + BRAND.toUpperCase() + " &middot; " + TAGLINE + " COMMUNITY</div>"
+                + "<div style=\"margin-bottom:14px\">"
+                + "<a href=\"" + WHATSAPP_URL + "\" style=\"display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:7px;margin:0 4px 6px\">Join WhatsApp Group</a>"
+                + "<a href=\"" + WEBSITE_URL + "\" style=\"display:inline-block;background:#ffffff;color:" + GREEN + ";border:1px solid #cfd8d1;text-decoration:none;font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:7px;margin:0 4px 6px\">Open Website</a>"
+                + "</div>"
+                + "<div style=\"font-size:11.5px;color:#5b6b5f;line-height:1.5\">"
+                + "<b>" + BRAND + " &mdash; Engineer Brothers</b><br/>"
+                + esc(ADDRESS) + "</div>"
+                + "</div></div></div>";
     }
 
     static boolean isHostedUrl(String url) {

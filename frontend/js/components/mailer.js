@@ -69,14 +69,14 @@ export function openMailer(kind) {
     sub:
       kind === 'room'
         ? B
-          ? '{month} মাসের রুমের বিল'
-          : 'Room bills for {month}'
+          ? 'MealMate — {month} মাসের রুমের বিল স্টেটমেন্ট'
+          : 'MealMate — Room Bills Statement for {month}'
         : B
-          ? '{month} মাসের মিল হিসাব'
-          : 'Meal statement for {month}',
+          ? 'MealMate — {month} মাসের মিল স্টেটমেন্ট'
+          : 'MealMate — Meal Statement for {month}',
     body: B
-      ? `প্রিয় {name},\n\n{month} মাসের আপনার ${kind === 'room' ? 'রুমের বিলের' : 'মিলের'} হিসাব:\n{summary}\n\nসম্পূর্ণ হিসাব MealMate-এ দেখুন।\n\nধন্যবাদ,\n${cu().n}\nMealMate — Engineer Brothers`
-      : `Hello {name},\n\nHere is your ${kind === 'room' ? 'room bills' : 'meal'} statement for {month}:\n{summary}\n\nThe full statement is in MealMate.\n\nRegards,\n${cu().n}\nMealMate — Engineer Brothers`,
+      ? `প্রিয় {name},\n\n{month} মাসের আপনার ${kind === 'room' ? 'রুমের বিলের' : 'মিলের'} বিস্তারিত হিসাব নিচে দেওয়া হলো:\n{summary}\n\nযেকোনো প্রশ্নের জন্য হোয়াটসঅ্যাপ গ্রুপে যোগাযোগ করুন অথবা MealMate ড্যাশবোর্ডে সম্পূর্ণ হিসাব দেখুন।\n\nধন্যবাদ,\n${cu().n}\nMealMate — Engineer Brothers`
+      : `Dear {name},\n\nHere is your verified ${kind === 'room' ? 'room bills' : 'meal'} statement for {month}:\n{summary}\n\nPlease review your details on the MealMate dashboard or reach out in our WhatsApp group if anything needs adjustment.\n\nBest regards,\n${cu().n}\nMealMate — Engineer Brothers`,
   };
   draw();
 }

@@ -139,9 +139,16 @@ public class StatementMailController extends Base {
     }
 
     private String signInUrl() {
-        if (frontendOrigin.isBlank()) return "";
-        String first = frontendOrigin.split(",")[0].trim();
-        return first.startsWith("http://") || first.startsWith("https://") ? first : "";
+        if (!frontendOrigin.isBlank()) {
+            String fallback = "";
+            for (String raw : frontendOrigin.split(",")) {
+                String u = raw.trim();
+                if (u.startsWith("https://")) return u;
+                if (fallback.isEmpty() && u.startsWith("http://")) fallback = u;
+            }
+            if (!fallback.isEmpty()) return fallback;
+        }
+        return MailService.WEBSITE_URL;
     }
 
     private static String fill(String tpl, String name, String month, String summary) {
