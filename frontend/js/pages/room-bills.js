@@ -148,7 +148,7 @@ export function openBill(id, type) {
         if (amt > 1e7) return t('badamt');
       }
       if (!rl()) return t('rl');
-      const auto = spl === 'equal' && m === CUR && v.auto === '1',
+      const auto = spl === 'equal' && m === CUR && v.auto === '1' && pids.length === mem.length,
         rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids: pids, cu, auto, note };
       if (x) {
         const bf = rdesc(x);
