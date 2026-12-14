@@ -67,7 +67,7 @@ public class SecurityConfig {
                 .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000)))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/health", "/actuator/health", "/actuator/info").permitAll()
+                .requestMatchers("/api/health", "/api/ping", "/ping", "/actuator/health", "/actuator/info").permitAll()
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/refresh",
                         "/api/auth/logout", "/api/auth/password/forgot", "/api/auth/password/reset").permitAll()
                 .requestMatchers("/api/**").authenticated()

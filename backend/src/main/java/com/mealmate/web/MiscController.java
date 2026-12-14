@@ -35,6 +35,14 @@ public class MiscController extends Base {
                 "month", Views.currentMonth(clock));
     }
 
+    /** Lightweight UptimeRobot keep-alive endpoint (supports GET & HEAD, never cached). */
+    @GetMapping("/ping")
+    public org.springframework.http.ResponseEntity<Map<String, Object>> ping() {
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Cache-Control", "no-store, no-cache, must-revalidate")
+                .body(Views.map("ok", true, "status", "UP", "time", Instant.now(clock)));
+    }
+
     // ---------- notifications (own only) ----------
     @GetMapping("/notifications")
     public Map<String, Object> notifications() {
