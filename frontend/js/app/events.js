@@ -63,7 +63,7 @@ export function registerEvents() {
     } else {
       S.y = +ym.slice(0, 4);
       S.mo = +ym.slice(5, 7);
-      S.pm[S.page] = setMonth(ym);
+      setMonth(ym);
       go();
     }
   };
@@ -92,7 +92,7 @@ export function registerEvents() {
     }
     S.y = +ym.slice(0, 4);
     S.mo = +ym.slice(5, 7);
-    S.pm[S.page] = setMonth(ym);
+    setMonth(ym);
     if (!fromDrag) {
       go();
       return false;
@@ -218,7 +218,6 @@ export function registerEvents() {
         reg: doReg,
         nav: () => {
           S.page = b.dataset.p;
-          setMonth((S.pm && S.pm[S.page]) || CUR);
           go();
         },
         apiretry: () => {
@@ -693,8 +692,9 @@ export function registerEvents() {
     }
     if (a === 'y' || a === 'mo') {
       S[a] = +v;
-      S.pm[S.page] = setMonth(S.y + '-' + pad(S.mo));
+      setMonth(S.y + '-' + pad(S.mo));
       S.msd = 0;
+      S.bzd = 0;
       go();
     } else if (a === 'cm') {
       S.cm = v;
