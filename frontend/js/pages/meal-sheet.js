@@ -1,5 +1,5 @@
 // Meal Sheet page: grid/calendar, day editor, range fill.
-import { apiMutate, patchMealCache, touchMutation } from '../api/bootstrap.js';
+import { apiMutate, patchMealCache, syncIfChanged } from '../api/bootstrap.js';
 import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
@@ -140,12 +140,14 @@ export function stepMeal(uid, dir) {
   const key = `${m}:${day}:${uid}`;
   clearTimeout(_stepTimers[key]);
   _stepTimers[key] = setTimeout(async () => {
+    delete _stepTimers[key];
     try {
       await apiFetch('/api/meals/day', {
         method: 'PUT',
         body: { month: m, day, entries: [{ userId: uid, value: next }] },
       });
       patchMealCache(m, uid, d, next);
+      if (!Object.keys(_stepTimers).length) syncIfChanged(m);
     } catch (e) {
       a[d] = old;
       patchMealCache(m, uid, d, old);

@@ -344,9 +344,15 @@ export function applyBootstrap(d) {
     LOG.push(
       ..._arr(d.activityLogs).map((l) => {
         const md = _mod(l.module || l.action);
+        const dt = new Date(_ts(l.ts || l.createdAt));
+        const mk = /^\d{4}-\d{2}$/.test(l.month || '')
+          ? l.month
+          : isNaN(dt.getTime())
+            ? m
+            : dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 7);
         return {
           id: l.id,
-          t: new Date(_ts(l.ts || l.createdAt)),
+          t: dt,
           w: _str(l.actor || l.actorName) || '—',
           r: l.role || l.actorRole ? _role(l.role || l.actorRole) : '—',
           ip: _str(l.ip) || '—',
@@ -362,7 +368,7 @@ export function applyBootstrap(d) {
             aRoom: 'room',
             aSys: 'dash',
           }[md],
-          mk: /^\d{4}-\d{2}$/.test(l.month || '') ? l.month : m,
+          mk,
           rs: _str(l.reason),
           a: _str(l.action),
           tg: _str(l.target) || '—',

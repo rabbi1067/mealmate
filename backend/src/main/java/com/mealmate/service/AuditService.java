@@ -44,7 +44,6 @@ public class AuditService {
         e.action = action; e.module = module; e.target = target;
         e.beforeText = before == null ? "—" : before;
         e.afterText = after == null ? "—" : after;
-        e.month = Views.currentMonth(clock);
         e.reason = reason;
         e.month = (month == null || month.isBlank()) ? Views.currentMonth(clock) : month;
         HttpServletRequest req = currentRequest();
