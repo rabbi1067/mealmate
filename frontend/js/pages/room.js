@@ -3,6 +3,7 @@ import { av, ic, ico } from '../components/icons.js';
 import { emptyState, kpi } from '../components/layout.js';
 import { fm } from '../core/format.js';
 import { esc } from '../core/utils.js';
+import { balStatus } from '../domain/calc.js';
 import { RTI, rcalc, rname } from '../domain/room.js';
 import { bn, t } from '../i18n/i18n.js';
 import { roomSt } from './room-statement.js';
@@ -26,8 +27,8 @@ export function roomOvM() {
     r = R.rows.find((x) => x.u.id === me.id);
   if (!r) return emptyState('room', t('esRoomT'), t('rnone2'));
   const mine = R.items.filter((x) => r.sh[x.id] > 0),
-    owe = r.due > 0.5;
-  return `<div class="mu sm" style="margin:-4px 0 18px">ⓘ ${t('rnote')} · ${t('rview')}</div><div class="kg">${kpi('g', t('rmytot'), fm(r.tot), 'room')}${kpi('l', t('mypaid'), fm(r.paid), 'cart')}${kpi('n', t('mybal'), fm(Math.abs(r.due)), 'users', owe ? t('owes') : r.due < -0.5 ? t('gets') : t('settled'))}</div>
+    bs = balStatus(r.due, r.tot, r.paid);
+  return `<div class="mu sm" style="margin:-4px 0 18px">ⓘ ${t('rnote')} · ${t('rview')}</div><div class="kg">${kpi('g', t('rmytot'), fm(r.tot), 'room')}${kpi('l', t('mypaid'), fm(r.paid), 'cart')}${kpi('n', t('mybal'), fm(Math.abs(r.due)), 'users', t(bs.kind))}</div>
 <div class="card"><div class="ch2"><h3>${t('rbills')}</h3></div><div class="rbl">${mine.map((x) => `<div class="rbc"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><div>${esc(rname(x))}</div>${x.note ? `<div class="mu sm">${esc(x.note)}</div>` : ''}</div><b class="rba2">${fm(r.sh[x.id])}</b></div>`).join('') || `<div class="es">${t('rnone2')}</div>`}<div class="rbc rbt"><div class="gr"><b>${t('tot')}</b></div><b class="rba2">${fm(r.tot)}</b></div></div></div>`;
 }
 
@@ -47,15 +48,15 @@ export function roomOv() {
       )
       .join('') || `<tr><td colspan="${cols.length + 4}" class="es">${t('rnobill')}</td></tr>`;
   const cards = R.rows
-    .map(
-      (r) =>
-        `<div class="card"><div class="bh">${av(r.u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(r.u.n)}</b><div class="mu sm">${t('tot')} ${fm(r.tot)}</div></div><span class="ch ${r.due > 0.5 ? 'w' : 'ok'}">${r.due > 0.5 ? t('owes') + ' ' + fm(r.due) : r.due < -0.5 ? t('gets') + ' ' + fm(-r.due) : t('settled')}</span></div><div class="kv" style="margin-top:12px">${cols
-          .filter((x) => r.sh[x.id] > 0)
-          .map((x) => `<div><span>${esc(rname(x))}</span><b>${fm(r.sh[x.id])}</b></div>`)
-          .join(
-            '',
-          )}<div><span>${t('paid')}</span><b><a class="lk" data-a="rpaid" data-u="${r.u.id}">${fm(r.paid)}</a></b></div></div></div>`,
-    )
+    .map((r) => {
+      const bs = balStatus(r.due, r.tot, r.paid);
+      return `<div class="card"><div class="bh">${av(r.u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(r.u.n)}</b><div class="mu sm">${t('tot')} ${fm(r.tot)}</div></div><span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fm(bs.amt) : t(bs.kind)}</span></div><div class="kv" style="margin-top:12px">${cols
+        .filter((x) => r.sh[x.id] > 0)
+        .map((x) => `<div><span>${esc(rname(x))}</span><b>${fm(r.sh[x.id])}</b></div>`)
+        .join(
+          '',
+        )}<div><span>${t('paid')}</span><b><a class="lk" data-a="rpaid" data-u="${r.u.id}">${fm(r.paid)}</a></b></div></div></div>`;
+    })
     .join('');
   if (!cols.length)
     return `<div class="kg">${kpi('g', t('rtot'), fm(R.total), 'room')}${kpi('l', t('rcoll'), fm(R.paid), 'cart')}${kpi('n', t('rout'), fm(R.out), 'chart')}</div>${emptyState('room', t('esRoomT'), t('esRoomM'), adm ? `<button class="btn" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : '')}`;
