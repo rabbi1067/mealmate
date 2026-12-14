@@ -670,6 +670,13 @@ aside.min .nv:not(.on):not(.out):hover {
 .utbl .uc {
   white-space: nowrap;
 }
+.rt tr.lr:hover td {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--g) 38%, var(--card));
+}
+:root[data-theme='dark'] .rt tr.lr:hover td {
+  background: color-mix(in srgb, var(--g) 45%, var(--card));
+}
 .utbl-addr {
   display: inline-block;
   max-width: 220px;
@@ -737,7 +744,14 @@ aside.min .nv:not(.on):not(.out):hover {
   .utbl .op {
     text-align: left !important;
   }
-  .utbl-addr {
+  .rt tr.lr:hover td {
+  background: var(--bg);
+  background: color-mix(in srgb, var(--g) 38%, var(--card));
+}
+:root[data-theme='dark'] .rt tr.lr:hover td {
+  background: color-mix(in srgb, var(--g) 45%, var(--card));
+}
+.utbl-addr {
     white-space: normal;
     max-width: none;
   }
