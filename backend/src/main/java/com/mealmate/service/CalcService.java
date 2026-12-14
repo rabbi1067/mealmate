@@ -18,17 +18,21 @@ public class CalcService {
     private final SettingsService settings;
     public CalcService(Dao dao, SettingsService settings) { this.dao = dao; this.settings = settings; }
 
-    public List<AppUser> roster(String month, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
+    public List<AppUser> roster(List<AppUser> allUsers, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
         Set<Long> hasData = new HashSet<>();
         meals.forEach(e -> hasData.add(e.userId));
         bazar.forEach(e -> hasData.add(e.userId));
         payments.forEach(e -> hasData.add(e.userId));
         List<AppUser> out = new ArrayList<>();
-        for (AppUser u : dao.all(AppUser.class)) {
+        for (AppUser u : allUsers) {
             if (Boolean.TRUE.equals(u.deleted) || "pending".equals(u.status)) continue;
             if (Boolean.TRUE.equals(u.mealSheetEnabled) || hasData.contains(u.id)) out.add(u);
         }
         return out;
+    }
+
+    public List<AppUser> roster(String month, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
+        return roster(dao.all(AppUser.class), meals, bazar, payments);
     }
 
     public Map<String, Object> settlement(String month) {
@@ -37,7 +41,13 @@ public class CalcService {
         List<BazarEntry> bazar = dao.query(BazarEntry.class, "select e from BazarEntry e where e.month=?1", month);
         List<BoroBazar> boro = dao.query(BoroBazar.class, "select e from BoroBazar e where e.month=?1", month);
         List<Payment> payments = dao.query(Payment.class, "select e from Payment e where e.month=?1", month);
-        List<AppUser> roster = roster(month, meals, bazar, payments);
+        return settlement(month, dao.all(AppUser.class), meals, bazar, boro, payments);
+    }
+
+    public Map<String, Object> settlement(String month, List<AppUser> allUsers, List<MealEntry> meals,
+                                          List<BazarEntry> bazar, List<BoroBazar> boro, List<Payment> payments) {
+        Views.parseMonth(month);
+        List<AppUser> roster = roster(allUsers, meals, bazar, payments);
 
         double totalMeals = meals.stream().mapToDouble(e -> e.value).sum();
         double memberBazar = bazar.stream().mapToDouble(e -> e.amount).sum();

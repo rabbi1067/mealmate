@@ -648,7 +648,7 @@ export function invalidateMonthSummary(month) {
 
 export function apiMutate(path, opts) {
   _mutating++;
-  _mutSeq++;
+  invalidateMonthSummary(S.month);
   return (async () => {
     try {
       await apiFetch(path, opts);

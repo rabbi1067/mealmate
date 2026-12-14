@@ -69,6 +69,7 @@ async function _raw(path, opts, auth) {
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
     _backendWarm = true;
+    _warmAt = Date.now();
   } catch (e) {
     const timedOut = e && e.name === 'AbortError';
     throw new Error(
@@ -180,15 +181,16 @@ export const setTokens = _tok;
 export const clearTokens = () => _tok('', '');
 
 let _backendWarm = false;
+let _warmAt = 0;
 let _warmPromise = null;
-export const isBackendWarm = () => _backendWarm;
+export const isBackendWarm = () => _backendWarm && Date.now() - _warmAt < 600000;
 
 /**
  * Pre-warms the Render backend on login-screen load so cold starts begin
  * while the user is typing rather than after they click Sign in.
  */
 export function warmBackend() {
-  if (!apiMode || _backendWarm) return Promise.resolve(true);
+  if (!apiMode || isBackendWarm()) return Promise.resolve(true);
   if (_warmPromise) return _warmPromise;
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), 90000) : null;
@@ -199,7 +201,10 @@ export function warmBackend() {
     signal: ctl ? ctl.signal : undefined,
   })
     .then((res) => {
-      if (res.ok) _backendWarm = true;
+      if (res.ok) {
+        _backendWarm = true;
+        _warmAt = Date.now();
+      }
       return res.ok;
     })
     .catch(() => false)

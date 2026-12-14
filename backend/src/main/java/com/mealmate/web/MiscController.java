@@ -172,14 +172,20 @@ public class MiscController extends Base {
         String cacheKey = m + ":" + me.id() + ":" + ver;
         Map<String, Object> cached = bootCache.get(cacheKey);
         if (cached != null) return cached;
-        AppUser current = userOr404(me.id());
-        List<AppUser> users = dao.all(AppUser.class).stream()
+        List<AppUser> allUsers = dao.all(AppUser.class);
+        AppUser current = allUsers.stream().filter(u -> me.id().equals(u.id)).findFirst()
+                .orElseGet(() -> userOr404(me.id()));
+        List<AppUser> users = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted))
                 .filter(u -> me.isAdmin() || "active".equals(u.status)).toList();
         List<MealEntry> mealEntries = dao.query(MealEntry.class,
                 "select e from MealEntry e where e.month=?1 order by e.day, e.userId", m);
         List<Payment> payments = dao.query(Payment.class,
                 "select e from Payment e where e.month=?1 order by e.id", m);
+        List<BazarEntry> bazarEntries = dao.query(BazarEntry.class,
+                "select e from BazarEntry e where e.month=?1 order by e.day, e.id", m);
+        List<BoroBazar> boroEntries = dao.query(BoroBazar.class,
+                "select e from BoroBazar e where e.month=?1 order by e.day, e.id", m);
         Map<String, Object> paid = new java.util.LinkedHashMap<>();
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
         List<Notification> notifs = dao.queryLimit(Notification.class,
@@ -188,6 +194,13 @@ public class MiscController extends Base {
                         "select e from ActivityLog e order by e.id desc", 500).stream()
                 .filter(e -> AuditService.visibleTo(e, me)).limit(200)
                 .map(e -> Views.activity(e, me)).toList();
+        List<Map<String, Object>> slips = dao.query(Object[].class,
+                        "select e.id, e.userId, e.month, e.day, e.title, e.amount, e.note, "
+                                + "(case when e.imageData is not null and e.imageData <> '' then true else false end) "
+                                + "from Slip e where e.month=?1 order by e.id desc", m).stream()
+                .map(r -> Views.map("id", r[0], "userId", r[1], "month", r[2], "day", r[3],
+                        "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7])))
+                .toList();
 
         Map<String, Object> out = Views.map(
                 "month", m,
@@ -197,19 +210,16 @@ public class MiscController extends Base {
                 "meals", meals.matrix(m, mealEntries),
                 "paid", paid,
                 "payments", payments.stream().map(Views::payment).toList(),
-                "bazar", dao.query(BazarEntry.class, "select e from BazarEntry e where e.month=?1 order by e.day, e.id", m)
-                        .stream().map(Views::bazar).toList(),
-                "boroBazar", dao.query(BoroBazar.class, "select e from BoroBazar e where e.month=?1 order by e.day, e.id", m)
-                        .stream().map(Views::boro).toList(),
+                "bazar", bazarEntries.stream().map(Views::bazar).toList(),
+                "boroBazar", boroEntries.stream().map(Views::boro).toList(),
                 "bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList(),
-                "slips", dao.query(Slip.class, "select e from Slip e where e.month=?1 order by e.id desc", m)
-                        .stream().map(e -> Views.slip(e, false)).toList(),
+                "slips", slips,
                 "wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList(),
                 "room", calc.room(m),
                 "notifications", notifs.stream().limit(100).map(Views::notification).toList(),
                 "activityLogs", logs,
                 "settings", settings.view(),
-                "settlement", calc.settlement(m));
+                "settlement", calc.settlement(m, allUsers, mealEntries, bazarEntries, boroEntries, payments));
         if (bootCache.size() > 64) bootCache.clear();
         if (dao.version() == ver) bootCache.put(cacheKey, out);
         return out;
