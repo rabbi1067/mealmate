@@ -1,7 +1,7 @@
 // App bootstrap: register renderer/events, first draw, session restore.
 // Setup screen when no API base; developer footer only inside the app.
 import { setResetOpener } from '../api/auth.js';
-import { clearApiData, clearSnapshots, refreshBootstrap, restoreSnapshot } from '../api/bootstrap.js';
+import { clearApiData, clearSnapshots, refreshBootstrap, restoreSnapshot, syncIfChanged } from '../api/bootstrap.js';
 import { apiMode, clearTokens, hasSession, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
 import { page } from './router.js';
@@ -112,15 +112,15 @@ if (window.claude && window.claude.use)
     })
     .catch(() => {});
 
-/* Keep Render warm while an authenticated tab is actively open. */
+/* Fast live-sync (every 2.5s) + keep-alive: new meals/bazar/room/wifi/logs
+   appear on member panels within ~2.5s without manual refresh. */
 if (apiMode) {
   setInterval(() => {
-    if (S.user && document.visibilityState === 'visible') {
-      fetch(window.MEALMATE_API_BASE.replace(/\/+$/, '') + '/api/health', {
-        method: 'GET',
-        mode: 'cors',
-        cache: 'no-store',
-      }).catch(() => {});
-    }
-  }, 600000);
+    if (!S.user || document.visibilityState !== 'visible' || S.modal) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    syncIfChanged(S.month).then((changed) => {
+      if (changed && S.user && !S.modal) draw();
+    });
+  }, 2500);
 }

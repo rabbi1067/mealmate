@@ -192,7 +192,7 @@ export function mealsList() {
   const boxes = rows
     .map((r) => {
       const pc = r.mc > 0 ? Math.min(100, (r.paid / r.mc) * 100) : r.paid > 0 ? 100 : 0;
-      return `<div class="card"><div class="bh">${av(r.u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(r.u.n)}</b><div class="mu sm">${t(r.u.r)}</div></div>${!lkd ? `<button class="btn g s" data-a="fill" data-u="${r.u.id}">${t('fill')}</button>` : ''}${chip(r)}</div>
+      return `<div class="card"><div class="bh">${av(r.u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(r.u.n)}</b>${cu().r === 'super' ? `<div class="mu sm">${t(r.u.r)}</div>` : ''}</div>${!lkd ? `<button class="btn g s" data-a="fill" data-u="${r.u.id}">${t('fill')}</button>` : ''}${chip(r)}</div>
 <div class="st"><div><small>${t('paid')}</small>${adm || (!lkd && r.u.id === me.id) ? `<a class="lk" data-a="paid" data-u="${r.u.id}">${fx(r.paid, 0)} <b class="pl">＋</b></a>` : fx(r.paid, 0)}</div><div><small>${t('due')}</small><span class="${r.due > 0 ? 'pw' : 'ok2'}">${fx(r.due)}</span></div><div><small>${t('ml')}</small>${mf(r.tm)}</div><div><small>${t('cost')}</small>${fx(r.mc)}</div></div><div class="pb"><i style="width:${pc}%"></i></div></div>`;
     })
     .join('');

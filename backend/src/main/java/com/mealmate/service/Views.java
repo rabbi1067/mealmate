@@ -94,7 +94,7 @@ public final class Views {
         return map("id", e.id, "actorId", e.actorId, "actorName", e.actorName, "actorRole", e.actorRole,
                 "action", e.action, "module", e.module, "target", e.target,
                 "before", e.beforeText, "after", e.afterText, "reason", e.reason, "month", e.month,
-                "ip", seeIp ? e.ip : null, "device", seeIp ? e.device : null, "createdAt", e.createdAt);
+                "ip", seeIp ? e.ip : null, "device", e.device, "createdAt", e.createdAt);
     }
 
     /** WIFI QR payload with \ ; , : " escaped per the Wi-Fi QR standard (as in the UI). */

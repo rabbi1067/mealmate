@@ -33,6 +33,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     public static String clientIp(HttpServletRequest req) {
+        for (String h : new String[]{"CF-Connecting-IP", "True-Client-IP", "X-Real-IP"}) {
+            String v = req.getHeader(h);
+            if (v != null && !v.isBlank() && !"unknown".equalsIgnoreCase(v.trim())) return v.trim();
+        }
         String xff = req.getHeader("X-Forwarded-For");
         if (xff != null && !xff.isBlank()) return xff.split(",")[0].trim();
         return req.getRemoteAddr();

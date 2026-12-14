@@ -518,6 +518,36 @@ export function refreshBootstrap(month, force, opts = {}) {
 let _mutating = 0;
 export const isMutating = () => _mutating > 0;
 
+let _syncBusy = false;
+export async function syncIfChanged(month) {
+  const m = month || S.month;
+  if (_syncBusy || _mutating > 0 || !S.user) return false;
+  _syncBusy = true;
+  try {
+    const prev = _bootCache.get(m);
+    const prevStr = prev ? JSON.stringify(prev.d) : '';
+    const d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m));
+    if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
+    const nextStr = JSON.stringify(d);
+    if (nextStr === prevStr) {
+      if (prev) prev.t = Date.now();
+      return false;
+    }
+    _bootCache.set(m, { d, t: Date.now() });
+    saveSnapshot(m, d);
+    if (S.month === m && _mutating === 0) {
+      applyBootstrap(d);
+      S.apiErr = '';
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  } finally {
+    _syncBusy = false;
+  }
+}
+
 export function apiMutate(path, opts) {
   _mutating++;
   return (async () => {

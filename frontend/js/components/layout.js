@@ -46,7 +46,7 @@ export function head() {
         return `<option value="${i + 1}" ${S.mo === i + 1 ? 'selected' : ''} ${k > CUR || k < RET_MIN ? 'disabled' : ''}>${m}${k === CUR ? ' ★' : ''}</option>`;
       })
       .join('')}</select>`;
-  return `<header class="hd">${logoImg('icon', 'mhicon')}<div class="ht"><div class="ht-top"><h1>${t(S.page === 'log' && me.r === 'member' ? 'logm' : S.page)}</h1>${sm ? `<span class="ht-st">${stChip(S.month)}</span>` : ''}</div><div class="mu sm">${esc(me.n)} · ${t(me.r)}</div></div><div class="hr">${tools()}${bellH()}<div class="acw">${av(me, '', 1)}${S.um ? acMenu() : ''}</div></div>${sm ? `<div class="hf">${ys}${ms}</div>` : ''}</header>`;
+  return `<header class="hd">${logoImg('icon', 'mhicon')}<div class="ht"><div class="ht-top"><h1>${t(S.page === 'log' && me.r === 'member' ? 'logm' : S.page)}</h1>${sm ? `<span class="ht-st">${stChip(S.month)}</span>` : ''}</div><div class="mu sm">${esc(me.n)}</div></div><div class="hr">${tools()}${bellH()}<div class="acw">${av(me, '', 1)}${S.um ? acMenu() : ''}</div></div>${sm ? `<div class="hf">${ys}${ms}</div>` : ''}</header>`;
 }
 
 export const apiErrV = () =>

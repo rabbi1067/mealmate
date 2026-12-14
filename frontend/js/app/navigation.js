@@ -24,7 +24,7 @@ export function go(f) {
        older than 45s quietly refetch so another member's changes show
        up without a reload. A failed background refresh keeps the
        current view (no error page over good data). */
-    if (!isMutating() && bootstrapAge(S.month) > 45000) {
+    if (!isMutating() && bootstrapAge(S.month) > 2500) {
       const m = S.month;
       refreshBootstrap(m, true)
         .then(() => {
