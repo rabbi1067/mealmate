@@ -299,14 +299,23 @@
 }
 .pfh {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: center;
-  padding: 6px 0 10px;
-  border-bottom: 1px solid var(--ln);
-  margin-bottom: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  background: var(--bg);
+  margin-bottom: 14px;
 }
 .pfi {
+  flex: 1;
   min-width: 0;
+}
+.pfi-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .tabs {
   display: flex;
@@ -527,8 +536,8 @@
     display: none;
   }
   .pfh {
-    flex-direction: column;
-    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
   }
 }
 

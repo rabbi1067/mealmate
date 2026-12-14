@@ -20,7 +20,7 @@ export function setPic(f) {
   };
   if (!f) return;
   if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) return pe(t('picbad'));
-  if (f.size > 2097152) return pe(t('picbig'));
+  if (f.size > 10485760) return pe(t('picbig'));
   const r = new FileReader();
   r.onload = () => {
     const im = new Image();
@@ -54,7 +54,7 @@ export function profPre(target) {
   const u = target || cu(),
     self = u.id === S.user,
     hasPic = !!(S.modal && S.modal.pic !== undefined ? S.modal.pic : u.pic);
-  return `<div class="pfh"><div id="ppv">${avBig(u)}</div><div class="pfi"><div class="serif" style="font-size:21px;line-height:1.2">${esc(u.n)}</div><div style="margin:6px 0"><span class="ch l">${t(u.r)}</span></div><div class="mu sm" style="word-break:break-all">${esc(u.e)}</div><div class="pa" style="margin-top:12px;flex-direction:column;align-items:flex-start;gap:8px">${self ? `<button type="button" class="btn g s" data-a="pick">${t('uphoto')}</button>` : ''}<button type="button" id="premb" class="btn g s" style="color:var(--bd)" data-a="prem" ${hasPic ? '' : 'disabled'}>${t('rphoto')}</button></div><div class="mu sm" style="margin-top:8px">${self ? t('phint') : ''}</div><input id="pf" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>`;
+  return `<div class="pfh"><div id="ppv">${avBig(u)}</div><div class="pfi"><div class="pfi-top"><span class="serif" style="font-size:20px;line-height:1.2;font-weight:600">${esc(u.n)}</span><span class="ch l">${t(u.r)}</span></div><div class="mu sm" style="word-break:break-all;margin-top:3px">${esc(u.e)}</div><div class="pa" style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">${self ? `<button type="button" class="btn g s" data-a="pick">${t('uphoto')}</button>` : ''}<button type="button" id="premb" class="btn g s" style="color:var(--bd)" data-a="prem" ${hasPic ? '' : 'disabled'}>${t('rphoto')}</button></div><div class="mu sm" style="margin-top:6px">${self ? t('phint') : ''}</div><input id="pf" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>`;
 }
 
 export const acMenu = () => {
