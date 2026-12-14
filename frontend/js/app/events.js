@@ -25,7 +25,7 @@ import { doLogin, doReg, openForgot } from '../pages/auth.js';
 import { delBdate, openBdate, toggleBdMail } from '../pages/bazar-dates.js';
 import { bazarBody, openBig, openBz } from '../pages/bazar.js';
 import { openBudget, openCfg } from '../pages/dashboard.js';
-import { openDay, openRange, refreshMeals } from '../pages/meal-sheet.js';
+import { mealsList, openDay, openRange, refreshMeals, stepMeal } from '../pages/meal-sheet.js';
 import { openPayEdit, openPays, payDel } from '../pages/payments.js';
 import { openBill, openBills, openRoomPaid } from '../pages/room-bills.js';
 import { dlRoom } from '../pages/room-statement.js';
@@ -225,6 +225,12 @@ export function registerEvents() {
           if (o) o.innerHTML = logList();
         },
         cell: () => openDay(+b.dataset.d, u),
+        msday: () => {
+          S.msd = Math.max(1, +b.dataset.d || 1);
+          const lv = g('lv');
+          if (lv) lv.innerHTML = mealsList();
+        },
+        mstep: () => stepMeal(u, +b.dataset.dir),
         dayh: () => openDay(+b.dataset.d, 0),
         fill: () => openRange(u),
         paid: () => openPays(u),

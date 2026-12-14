@@ -619,5 +619,8 @@ export const T = {
   colStatus: ['Status', 'স্ট্যাটাস'],
   colMeal: ['Meal Sheet', 'মিল শিট'],
   colAct: ['Actions', 'অ্যাকশন'],
+  dayMeals: ['Day Meals', 'দিনের মিল'],
+  monthTot: ['Month Total', 'মাসের মোট'],
+  todayTag: ['Today', 'আজ'],
 };
 

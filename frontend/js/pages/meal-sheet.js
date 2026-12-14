@@ -97,6 +97,46 @@ export function openDay(d, fu) {
   draw();
 }
 
+const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
+let _stepT = null;
+export const curMsDay = (m, D) =>
+  S.msd >= 1 && S.msd <= D ? S.msd : m === CUR ? TODAY : 1;
+
+export function stepMeal(uid, dir) {
+  const m = S.month,
+    c = calc(m);
+  if (locked(m)) return toast(t('closedmsg'));
+  const day = curMsDay(m, c.D),
+    d = day - 1,
+    o = (MEALS[m] = MEALS[m] || {}),
+    a = (o[uid] = o[uid] || []);
+  while (a.length <= d) a.push(0);
+  const v = a[d] || 0,
+    idx = _msSteps.indexOf(v);
+  let next = v;
+  if (dir > 0)
+    next = idx >= 0 && idx < _msSteps.length - 1 ? _msSteps[idx + 1] : Math.min(5, +(v + 0.5).toFixed(2));
+  else
+    next = idx > 0 ? _msSteps[idx - 1] : Math.max(0, +(v - 0.5).toFixed(2));
+  if (next === v) return;
+  a[d] = next;
+  const lv = g('lv');
+  if (lv) lv.innerHTML = mealsList();
+  clearTimeout(_stepT);
+  _stepT = setTimeout(() => {
+    const cNow = calc(m);
+    apiMutate('/api/meals/day', {
+      method: 'PUT',
+      body: {
+        month: m,
+        day,
+        entries: cNow.rows.map((r) => ({ userId: r.u.id, value: r.ml[d] || 0 })),
+      },
+    });
+    toast(t('saved'));
+  }, 450);
+}
+
 export function mealsList() {
   const c = calc(S.month),
     m = S.month,
@@ -133,28 +173,22 @@ export function mealsList() {
             .join('')}</tr>`,
       )
       .join('') || `<tr><td colspan="${D + 1}" class="es">${t('nodata')}</td></tr>`;
-  const cal = (head, arr, uid) =>
-    `<div class="card mcc">${head}<div class="cal">${wd.map((x) => `<span class="cw">${x}</span>`).join('')}${'<span></span>'.repeat(off)}${days
-      .map((d) => {
-        const v = arr[d] || 0;
-        return `<button type="button" class="cd ${v ? '' : 'z'} ${isC && d + 1 === TODAY ? 't' : ''} ${lkd ? 'lk' : ''}" data-a="${uid ? 'cell' : 'dayh'}" ${uid ? `data-u="${uid}"` : ''} data-d="${d}"><small>${bn(d + 1)}</small><b>${mf(v)}</b></button>`;
+  const day = curMsDay(m, D),
+    dIdx = day - 1,
+    start = Math.max(1, Math.min(Math.max(1, D - 6), day - 3)),
+    strip = Array.from({ length: Math.min(7, D) }, (_, i) => start + i)
+      .filter((n) => n <= D)
+      .map((n) => {
+        const w = wd[(off + n - 1) % 7];
+        return `<button type="button" class="dpill ${n === day ? 'on' : ''}" data-a="msday" data-d="${n}"><small>${w}</small><b>${bn(n)}</b></button>`;
       })
-      .join('')}</div></div>`;
-  const cals =
-    rows
-      .map((r) =>
-        cal(
-          `<div class="bh">${av(r.u)}<div class="gr"><b class="serif" style="font-size:17px">${esc(r.u.n)}</b><div class="mu sm">${t('ml')} ${mf(r.tm)}</div></div>${chip(r)}</div>`,
-          r.ml,
-          r.u.id,
-        ),
-      )
-      .join('') +
-    cal(
-      `<div class="bh"><div class="gr"><b class="serif" style="font-size:17px">${t('pdm')}</b><div class="mu sm">${t('tmeals')} ${mf(c.T)}</div></div></div>`,
-      c.pd,
-      0,
-    );
+      .join('');
+  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="msday" data-d="${day - 1}" ${day <= 1 ? 'disabled' : ''}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC && day === TODAY ? `<small>${t('todayTag')}</small>` : ''}</div><button type="button" class="daybtn" data-a="msday" data-d="${day + 1}" ${day >= D ? 'disabled' : ''}>›</button></div><div class="daystrip">${strip}</div></div>
+<div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
+<div class="mlist">${rows.map((r) => {
+    const dv = r.ml[dIdx] || 0;
+    return `<div class="mrow"><div class="mleft" data-a="cell" data-u="${r.u.id}" data-d="${dIdx}">${av(r.u)}<div style="min-width:0"><div class="mname">${esc(r.u.n)}</div><div class="mmeta"><span>${t('ml')}: <b>${mf(r.tm)}</b></span>${chip(r)}</div></div></div>${!lkd ? `<div class="step"><button type="button" class="sbtn" data-a="mstep" data-u="${r.u.id}" data-dir="-1">−</button><span class="sval">${mf(dv)}</span><button type="button" class="sbtn plus" data-a="mstep" data-u="${r.u.id}" data-dir="1">+</button></div>` : `<span class="sval">${mf(dv)}</span>`}</div>`;
+  }).join('') || `<div class="es">${t('nodata')}</div>`}</div>`;
   const boxes = rows
     .map((r) => {
       const pc = r.mc > 0 ? Math.min(100, (r.paid / r.mc) * 100) : r.paid > 0 ? 100 : 0;

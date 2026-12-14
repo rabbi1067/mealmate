@@ -58,6 +58,7 @@ export const S = {
   uf: 'all',
   up: 1,
   ups: 10,
+  msd: 0,
   wsh: {},
   mm: false,
   rtab: 'ov',
