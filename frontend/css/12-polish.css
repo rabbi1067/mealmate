@@ -211,8 +211,7 @@ main {
     max-width: 100%;
   }
   .ht-st {
-    flex: 0 1 auto;
-    max-width: 100%;
+    display: none;
   }
   .ht-st .ch {
     font-size: 10.5px;
