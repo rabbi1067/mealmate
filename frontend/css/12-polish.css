@@ -458,11 +458,20 @@ main {
     font-weight: 600;
   }
   .daystrip {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 5px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .daystrip::-webkit-scrollbar {
+    display: none;
   }
   .dpill {
+    flex: 0 0 46px;
+    scroll-snap-align: center;
     border: 1px solid var(--ln);
     background: var(--bg);
     color: var(--tx);

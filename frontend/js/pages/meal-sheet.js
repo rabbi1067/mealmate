@@ -1,5 +1,6 @@
 // Meal Sheet page: grid/calendar, day editor, range fill.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, touchMutation } from '../api/bootstrap.js';
+import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
@@ -98,7 +99,7 @@ export function openDay(d, fu) {
 }
 
 const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
-let _stepT = null;
+const _stepTimers = {};
 export const curMsDay = (m, D) =>
   S.msd >= 1 && S.msd <= D ? S.msd : m === CUR ? TODAY : 1;
 
@@ -111,30 +112,32 @@ export function stepMeal(uid, dir) {
     o = (MEALS[m] = MEALS[m] || {}),
     a = (o[uid] = o[uid] || []);
   while (a.length <= d) a.push(0);
-  const v = a[d] || 0,
-    idx = _msSteps.indexOf(v);
-  let next = v;
+  const old = a[d] || 0,
+    idx = _msSteps.indexOf(old);
+  let next = old;
   if (dir > 0)
-    next = idx >= 0 && idx < _msSteps.length - 1 ? _msSteps[idx + 1] : Math.min(5, +(v + 0.5).toFixed(2));
+    next = idx >= 0 && idx < _msSteps.length - 1 ? _msSteps[idx + 1] : Math.min(5, +(old + 0.5).toFixed(2));
   else
-    next = idx > 0 ? _msSteps[idx - 1] : Math.max(0, +(v - 0.5).toFixed(2));
-  if (next === v) return;
+    next = idx > 0 ? _msSteps[idx - 1] : Math.max(0, +(old - 0.5).toFixed(2));
+  if (next === old) return;
   a[d] = next;
+  touchMutation();
   const lv = g('lv');
   if (lv) lv.innerHTML = mealsList();
-  clearTimeout(_stepT);
-  _stepT = setTimeout(() => {
-    const cNow = calc(m);
-    apiMutate('/api/meals/day', {
-      method: 'PUT',
-      body: {
-        month: m,
-        day,
-        entries: cNow.rows.map((r) => ({ userId: r.u.id, value: r.ml[d] || 0 })),
-      },
-    });
-    toast(t('saved'));
-  }, 450);
+  const key = `${m}:${day}:${uid}`;
+  clearTimeout(_stepTimers[key]);
+  _stepTimers[key] = setTimeout(async () => {
+    try {
+      await apiFetch('/api/meals/day', {
+        method: 'PUT',
+        body: { month: m, day, entries: [{ userId: uid, value: next }] },
+      });
+      touchMutation();
+      toast(t('saved'), 'ok', true);
+    } catch (e) {
+      toast(e.message || 'Error', 'err', true);
+    }
+  }, 250);
 }
 
 export function mealsList() {
@@ -175,9 +178,7 @@ export function mealsList() {
       .join('') || `<tr><td colspan="${D + 1}" class="es">${t('nodata')}</td></tr>`;
   const day = curMsDay(m, D),
     dIdx = day - 1,
-    start = Math.max(1, Math.min(Math.max(1, D - 6), day - 3)),
-    strip = Array.from({ length: Math.min(7, D) }, (_, i) => start + i)
-      .filter((n) => n <= D)
+    strip = Array.from({ length: D }, (_, i) => i + 1)
       .map((n) => {
         const w = wd[(off + n - 1) % 7];
         return `<button type="button" class="dpill ${n === day ? 'on' : ''}" data-a="msday" data-d="${n}"><small>${w}</small><b>${bn(n)}</b></button>`;

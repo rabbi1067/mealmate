@@ -516,17 +516,20 @@ export function refreshBootstrap(month, force, opts = {}) {
    Other cached months are pruned: global data (users, wifi, settings,
    notifications, logs) changed too. */
 let _mutating = 0;
+let _mutSeq = 0;
 export const isMutating = () => _mutating > 0;
 
 let _syncBusy = false;
 export async function syncIfChanged(month) {
   const m = month || S.month;
   if (_syncBusy || _mutating > 0 || !S.user) return false;
+  const seq = _mutSeq;
   _syncBusy = true;
   try {
     const prev = _bootCache.get(m);
     const prevStr = prev ? JSON.stringify(prev.d) : '';
     const d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m));
+    if (seq !== _mutSeq || _mutating > 0) return false;
     if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
     const nextStr = JSON.stringify(d);
     if (nextStr === prevStr) {
@@ -535,7 +538,7 @@ export async function syncIfChanged(month) {
     }
     _bootCache.set(m, { d, t: Date.now() });
     saveSnapshot(m, d);
-    if (S.month === m && _mutating === 0) {
+    if (S.month === m && _mutating === 0 && seq === _mutSeq) {
       applyBootstrap(d);
       S.apiErr = '';
       return true;
@@ -548,8 +551,13 @@ export async function syncIfChanged(month) {
   }
 }
 
+export function touchMutation() {
+  _mutSeq++;
+}
+
 export function apiMutate(path, opts) {
   _mutating++;
+  _mutSeq++;
   return (async () => {
     try {
       await apiFetch(path, opts);

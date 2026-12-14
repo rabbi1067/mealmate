@@ -228,7 +228,11 @@ export function registerEvents() {
         msday: () => {
           S.msd = Math.max(1, +b.dataset.d || 1);
           const lv = g('lv');
-          if (lv) lv.innerHTML = mealsList();
+          if (lv) {
+            lv.innerHTML = mealsList();
+            const on = lv.querySelector('.daystrip .dpill.on');
+            if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+          }
         },
         mstep: () => stepMeal(u, +b.dataset.dir),
         dayh: () => openDay(+b.dataset.d, 0),
