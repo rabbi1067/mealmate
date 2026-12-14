@@ -16,8 +16,9 @@ export const stk = (ids) =>
     .join('')}${ids.length > 4 ? `<span class="sxm">+${bn(ids.length - 4)}</span>` : ''}</span>`;
 
 export function roomV() {
-  const adm = isAdm() && S.rtab !== 'st';
-  return `<div class="tabs seg"><button class="tab ${S.rtab !== 'st' ? 'on' : ''}" data-a="rtab" data-v="ov">${t('rovw')}</button><button class="tab ${S.rtab === 'st' ? 'on' : ''}" data-a="rtab" data-v="st">${t('rstmt')}</button><span class="spc2"></span>${adm ? `<button class="btn s rba" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : ''}</div>${adm ? `<button class="fab" data-a="rbadd" data-k="rent" aria-label="${t('radd')}">+</button>` : ''}${S.rtab === 'st' ? roomSt() : isAdm() ? roomOv() : roomOvM()}`;
+  if (!isAdm()) return roomSt();
+  const adm = S.rtab !== 'st';
+  return `<div class="tabs seg"><button class="tab ${S.rtab !== 'st' ? 'on' : ''}" data-a="rtab" data-v="ov">${t('rovw')}</button><button class="tab ${S.rtab === 'st' ? 'on' : ''}" data-a="rtab" data-v="st">${t('rstmt')}</button><span class="spc2"></span>${adm ? `<button class="btn s rba" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : ''}</div>${adm ? `<button class="fab" data-a="rbadd" data-k="rent" aria-label="${t('radd')}">+</button>` : ''}${S.rtab === 'st' ? roomSt() : roomOv()}`;
 }
 
 export function roomOvM() {

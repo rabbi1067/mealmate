@@ -82,7 +82,8 @@ export function buildPath() {
     return '/bazar';
   }
   if (p === 'room') {
-    return S.rtab === 'st' ? '/room/statement' : '/room';
+    const me = cu();
+    return me && me.r === 'member' ? '/room' : S.rtab === 'st' ? '/room/statement' : '/room';
   }
   return PAGE_TO_PATH[p] || '/dashboard';
 }
