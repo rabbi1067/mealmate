@@ -1,5 +1,5 @@
 // Meal Sheet page: grid/calendar, day editor, range fill.
-import { apiMutate, touchMutation } from '../api/bootstrap.js';
+import { apiMutate, patchMealCache, touchMutation } from '../api/bootstrap.js';
 import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
@@ -103,6 +103,12 @@ const _stepTimers = {};
 export const curMsDay = (m, D) =>
   S.msd >= 1 && S.msd <= D ? S.msd : m === CUR ? TODAY : 1;
 
+export function curMsWin(m, D, day) {
+  if (D <= 7) return 1;
+  if (S.msw >= 1 && S.msw <= D - 6) return S.msw;
+  return Math.max(1, Math.min(D - 6, day - 3));
+}
+
 export function stepMeal(uid, dir) {
   const m = S.month,
     c = calc(m);
@@ -121,7 +127,7 @@ export function stepMeal(uid, dir) {
     next = idx > 0 ? _msSteps[idx - 1] : Math.max(0, +(old - 0.5).toFixed(2));
   if (next === old) return;
   a[d] = next;
-  touchMutation();
+  patchMealCache(m, uid, d, next);
   const lv = g('lv');
   if (lv) lv.innerHTML = mealsList();
   const key = `${m}:${day}:${uid}`;
@@ -132,12 +138,16 @@ export function stepMeal(uid, dir) {
         method: 'PUT',
         body: { month: m, day, entries: [{ userId: uid, value: next }] },
       });
-      touchMutation();
+      patchMealCache(m, uid, d, next);
       toast(t('saved'), 'ok', true);
     } catch (e) {
+      a[d] = old;
+      patchMealCache(m, uid, d, old);
+      const lv2 = g('lv');
+      if (lv2) lv2.innerHTML = mealsList();
       toast(e.message || 'Error', 'err', true);
     }
-  }, 250);
+  }, 120);
 }
 
 export function mealsList() {
@@ -178,13 +188,15 @@ export function mealsList() {
       .join('') || `<tr><td colspan="${D + 1}" class="es">${t('nodata')}</td></tr>`;
   const day = curMsDay(m, D),
     dIdx = day - 1,
-    strip = Array.from({ length: D }, (_, i) => i + 1)
+    winStart = curMsWin(m, D, day),
+    strip = Array.from({ length: Math.min(7, D) }, (_, i) => winStart + i)
+      .filter((n) => n <= D)
       .map((n) => {
         const w = wd[(off + n - 1) % 7];
         return `<button type="button" class="dpill ${n === day ? 'on' : ''}" data-a="msday" data-d="${n}"><small>${w}</small><b>${bn(n)}</b></button>`;
       })
       .join('');
-  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="msday" data-d="${day - 1}" ${day <= 1 ? 'disabled' : ''}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC && day === TODAY ? `<small>${t('todayTag')}</small>` : ''}</div><button type="button" class="daybtn" data-a="msday" data-d="${day + 1}" ${day >= D ? 'disabled' : ''}>›</button></div><div class="daystrip">${strip}</div></div>
+  const cals = `<div class="daybar"><div class="daynav"><button type="button" class="daybtn" data-a="mswk" data-dir="-1" ${winStart <= 1 ? 'disabled' : ''}>‹</button><div class="daytitle"><b>${fdl(m, day)}</b>${isC ? `<button type="button" class="daytoday" data-a="mstoday">${t('todayTag')}</button>` : ''}</div><button type="button" class="daybtn" data-a="mswk" data-dir="1" ${winStart + 6 >= D ? 'disabled' : ''}>›</button></div><div class="daystrip">${strip}</div></div>
 <div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
 <div class="mlist">${rows.map((r) => {
     const dv = r.ml[dIdx] || 0;

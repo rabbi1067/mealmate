@@ -11,10 +11,11 @@ import { ask, mok } from '../components/modal.js';
 import { avBig, openCpass, setPic } from '../components/profile.js';
 import { cuTot, syncBill } from '../components/room-bill-field.js';
 import { toast } from '../components/toast.js';
+import { CUR, TODAY } from '../core/calendar.js';
 import { fd, mlabelEn } from '../core/format.js';
 import { meter } from '../core/password.js';
 import { draw } from '../core/render.js';
-import { g, pad } from '../core/utils.js';
+import { dim, g, pad } from '../core/utils.js';
 import { log, rl, visLog } from '../domain/activity.js';
 import { locked } from '../domain/month-state.js';
 import { notify } from '../domain/notifications.js';
@@ -25,7 +26,7 @@ import { doLogin, doReg, openForgot } from '../pages/auth.js';
 import { delBdate, openBdate, toggleBdMail } from '../pages/bazar-dates.js';
 import { bazarBody, openBig, openBz } from '../pages/bazar.js';
 import { openBudget, openCfg } from '../pages/dashboard.js';
-import { mealsList, openDay, openRange, refreshMeals, stepMeal } from '../pages/meal-sheet.js';
+import { curMsDay, curMsWin, mealsList, openDay, openRange, refreshMeals, stepMeal } from '../pages/meal-sheet.js';
 import { openPayEdit, openPays, payDel } from '../pages/payments.js';
 import { openBill, openBills, openRoomPaid } from '../pages/room-bills.js';
 import { dlRoom } from '../pages/room-statement.js';
@@ -228,11 +229,24 @@ export function registerEvents() {
         msday: () => {
           S.msd = Math.max(1, +b.dataset.d || 1);
           const lv = g('lv');
-          if (lv) {
-            lv.innerHTML = mealsList();
-            const on = lv.querySelector('.daystrip .dpill.on');
-            if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
-          }
+          if (lv) lv.innerHTML = mealsList();
+        },
+        mswk: () => {
+          const D = dim(S.month),
+            curD = curMsDay(S.month, D),
+            curW = curMsWin(S.month, D, curD),
+            dir = +b.dataset.dir || 1,
+            nextW = Math.max(1, Math.min(Math.max(1, D - 6), curW + dir * 7));
+          S.msw = nextW;
+          S.msd = Math.max(1, Math.min(D, nextW + 3));
+          const lv = g('lv');
+          if (lv) lv.innerHTML = mealsList();
+        },
+        mstoday: () => {
+          S.msd = TODAY;
+          S.msw = 0;
+          const lv = g('lv');
+          if (lv) lv.innerHTML = mealsList();
         },
         mstep: () => stepMeal(u, +b.dataset.dir),
         dayh: () => openDay(+b.dataset.d, 0),
