@@ -98,7 +98,6 @@ export function registerEvents() {
     if (st) st.innerHTML = msPillsHtml(ym, d);
     return true;
   };
-  let _msDrag = null;
   let _msSuppressClick = false;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]');
