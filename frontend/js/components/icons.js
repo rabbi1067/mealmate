@@ -20,10 +20,9 @@ export const IC = {
   home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   sheet: 'M4 4h16v16H4zM4 10h16M10 4v16',
   cart: 'M3 4h2l2.5 11h10L20 7H6M9 20h.01M17 20h.01',
-  chart: 'M4 20V4M4 20h16M8 16v-5M13 16V8M18 16v-9',
+  chart: 'M3 3v18h18M18 17V9M13 17V5M8 17v-3',
   log: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',
-  users:
-    'M16 20v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M10 10a3 3 0 1 0 .01 0M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3',
+  users: '',
   chevL: 'M15 18l-6-6 6-6',
   chevR: 'M9 18l6-6-6-6',
   check: 'M20 6L9 17l-5-5',
@@ -35,10 +34,12 @@ const IC_RAW = {
   eyeoff:
     '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   ban: '<circle cx="12" cy="12" r="9"/><path d="m4.93 4.93 14.14 14.14"/>',
+  users:
+    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
 
 export const ic = (n) =>
-  `<svg class="i" viewBox="0 0 24 24">${IC_RAW[n] || `<path d="${IC[n] || ''}"/>`}</svg>`;
+  `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC_RAW[n] || `<path d="${IC[n] || ''}"/>`}</svg>`;
 
 export const av = (u, c = '', b) => {
   u = u || { n: '?' };
