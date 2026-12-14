@@ -1,7 +1,7 @@
 // App bootstrap: register renderer/events, first draw, session restore.
 // Setup screen when no API base; developer footer only inside the app.
 import { setResetOpener } from '../api/auth.js';
-import { clearApiData, refreshBootstrap } from '../api/bootstrap.js';
+import { clearApiData, clearSnapshots, refreshBootstrap, restoreSnapshot } from '../api/bootstrap.js';
 import { apiMode, clearTokens, hasSession, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
 import { page } from './router.js';
@@ -65,8 +65,8 @@ registerEvents();
 registerAuthValidation();
 clearApiData();
 const restoring = apiMode && hasSession();
+let hasSnap = false;
 if (restoring) {
-  S.restoring = true;
   try {
     const savedPage = sessionStorage.getItem('mealmate-page');
     const savedMonth = sessionStorage.getItem('mealmate-month');
@@ -74,24 +74,32 @@ if (restoring) {
     if (savedPage && validPages.includes(savedPage)) S.page = savedPage;
     if (savedMonth && /^\d{4}-\d{2}$/.test(savedMonth)) setMonth(savedMonth);
   } catch (e) {}
+  hasSnap = restoreSnapshot(S.month);
+  S.restoring = !hasSnap;
 }
 draw();
 if (restoring) {
   (async () => {
     try {
-      await refreshBootstrap(S.month);
+      await refreshBootstrap(S.month, hasSnap);
       S.restoring = false;
-      loginToasts(S.user);
+      if (!hasSnap) loginToasts(S.user);
       setTimeout(() => refreshBootstrap(PREV, false, { apply: false }).catch(() => {}), 1200);
     } catch (e) {
       if (e.status === 401 || e.status === 403) {
         clearTokens();
+        clearApiData();
+        clearSnapshots();
         S.user = 0;
         S.restoring = false;
         S.apiErr = '';
-      } else S.apiErr = e.message || 'Error';
+      } else if (!hasSnap) {
+        S.apiErr = e.message || 'Error';
+      } else {
+        S.apiErr = '';
+      }
     }
-    draw();
+    if (!S.modal) draw();
   })();
 } else if (apiMode) {
   warmBackend();

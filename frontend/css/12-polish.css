@@ -634,3 +634,23 @@ aside.min .nv:not(.on):not(.out):hover {
     justify-content: flex-end;
   }
 }
+
+/* ---- global spinner (used in session restore card & buttons) ---- */
+.spin {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--ln);
+  border-top-color: var(--ac);
+  border-radius: 50%;
+  animation: sp 0.7s linear infinite;
+}
+.btn .spin {
+  border-color: currentColor;
+  border-top-color: transparent;
+}
+@keyframes sp {
+  to {
+    transform: rotate(360deg);
+  }
+}

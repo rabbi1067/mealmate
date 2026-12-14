@@ -408,6 +408,34 @@ export const bootstrapAge = (month) => {
 export function clearBootstrapCache() {
   _bootCache.clear();
 }
+export function clearSnapshots() {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('mealmate-boot:')) sessionStorage.removeItem(k);
+    }
+  } catch (e) {}
+}
+export function saveSnapshot(month, d) {
+  try {
+    sessionStorage.setItem('mealmate-boot:' + (month || S.month), JSON.stringify(d));
+  } catch (e) {}
+}
+export function restoreSnapshot(month) {
+  const m = month || S.month;
+  try {
+    const raw = sessionStorage.getItem('mealmate-boot:' + m);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    if (!_obj(d) || !_obj(d.currentUser)) return false;
+    _bootCache.set(m, { d, t: Date.now() });
+    applyBootstrap(d);
+    S.apiErr = '';
+    return !!S.user;
+  } catch (e) {
+    return false;
+  }
+}
 export function invalidateBootstrap(month) {
   _bootCache.delete(month || S.month);
 }
@@ -446,6 +474,7 @@ export function refreshBootstrap(month, force, opts = {}) {
       throw e;
     }
     _bootCache.set(m, { d, t: Date.now() });
+    saveSnapshot(m, d);
     if (opts.apply !== false) {
       applyBootstrap(d);
       S.apiErr = '';
