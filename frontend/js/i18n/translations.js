@@ -185,6 +185,7 @@ export const T = {
   receiptBazarTotal: ['Total bazar', 'মোট বাজার'],
   receiptBazarPaid: ['Bazar paid by member', 'নিজের দেওয়া বাজারের টাকা'],
   receiptDue: ['Amount due', 'বাকি আছে'],
+  receiptReceiveShort: ['To receive', 'পাবেন'],
   receiptRefund: ['Amount to receive', 'পাবেন'],
   receiptSettled: ['Settled', 'হিসাব সমান'],
   receiptLessBazar: ['Less total bazar', 'বাদ মোট বাজার'],

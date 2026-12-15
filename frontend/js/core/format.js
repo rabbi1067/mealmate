@@ -8,6 +8,15 @@ export const fx = (n, d = 2) => {
   const v = +n || 0;
   return (v < 0 ? '-' : '') + '৳' + bn(Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 };
+// Compact only navigation amounts. Statements keep the exact monetary value.
+export const compactMoney = (amount) =>
+  Math.abs(amount) < 10000
+    ? fx(amount)
+    : '৳' + bn(new Intl.NumberFormat('en-US', {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(amount));
+
 export const mf = (x) => bn(+(+x).toFixed(2));
 
 export const MEN = MN[0],

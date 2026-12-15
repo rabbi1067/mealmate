@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compactMoney } from '../js/core/format.js';
 import { calc } from '../js/domain/calc.js';
-import { indInner } from '../js/pages/settlement.js';
+import { indInner, stmtV } from '../js/pages/settlement.js';
 import { BZ, MEALS, PAID, S, SRV, U } from '../js/state/store.js';
 
 test('member market payments offset meal costs in the statement', () => {
@@ -46,4 +47,27 @@ test('member market payments offset meal costs in the statement', () => {
   const fractional = calc(month);
   assert.equal(fractional.rows.reduce((sum, r) => sum + Math.round(r.due * 100), 0), 0);
   assert.match(indInner(fractional, 2), /Amount due/);
+});
+
+test('settlement picker keeps names and large balances in separate elements', () => {
+  S.lang = 'en';
+  assert.equal(compactMoney(9999.99), '৳9,999.99');
+  assert.equal(compactMoney(10000), '৳10K');
+  assert.equal(compactMoney(20500), '৳20.5K');
+  assert.equal(compactMoney(1000000), '৳1M');
+  U[0].r = 'super';
+  U[0].n = 'Fazley Rabbi with a very long member name';
+  S.user = U[0].id;
+  S.sv = U[0].id;
+  PAID[S.month] = { [U[0].id]: 20500 };
+  const html = stmtV();
+  assert.match(html, /settlement-name/);
+  assert.match(html, /settlement-selected-balance/);
+  assert.match(html, /aria-label="Fazley Rabbi with a very long member name/);
+  // Mobile options contain the member name, with the balance shown below.
+  const option = html.match(/<option value="1"[^>]*>(.*?)<\/option>/)[1];
+  assert.equal(option, U[0].n);
+  S.lang = 'bn';
+  assert.equal(compactMoney(20500), '৳২০.৫K');
+  S.lang = 'en';
 });

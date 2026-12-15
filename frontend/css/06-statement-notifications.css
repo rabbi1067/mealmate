@@ -510,3 +510,67 @@
     font-size: 14px;
   }
 }
+
+.settlement-picker .sl-i {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.settlement-avatar {
+  display: flex;
+  align-items: center;
+}
+.settlement-member {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.settlement-name {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.settlement-picker .ch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  white-space: normal;
+}
+.settlement-amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.settlement-selected-balance {
+  display: none;
+}
+.settlement-switch,
+.settlement-switch select {
+  min-width: 0;
+  max-width: 100%;
+}
+.settlement-switch select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .settlement-selected-balance {
+    display: block;
+    margin-top: 10px;
+  }
+  .settlement-selected-balance .ch {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+    white-space: normal;
+  }
+}

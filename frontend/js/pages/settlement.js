@@ -4,7 +4,7 @@ import { emptyState, kpis } from '../components/layout.js';
 import { av } from '../components/icons.js';
 import { paperLogo } from '../components/logo.js';
 import { toast } from '../components/toast.js';
-import { fdl, fm, fmtD, fmtTm, fx, mf, mfull } from '../core/format.js';
+import { compactMoney, fdl, fm, fmtD, fmtTm, fx, mf, mfull } from '../core/format.js';
 import { ensureLibs } from '../core/libs.js';
 import { esc, sum } from '../core/utils.js';
 import { log } from '../domain/activity.js';
@@ -153,21 +153,31 @@ export function stmtV() {
   if (M) S.sv = me.id;
   else if (S.sv !== 'all' && !c.rows.some((r) => r.u.id == S.sv)) S.sv = 'all';
   const mn = mfull(m),
-    row = (v, name, ava, chip) =>
-      `<button class="sl-i ${S.sv == v ? 'on' : ''}" data-a="sv" data-v="${v}">${ava}<span class="gr"><b style="font-weight:500">${esc(name)}</b></span>${chip}</button>`,
+    row = (v, name, ava, chip, detail) =>
+      `<button class="sl-i ${S.sv == v ? 'on' : ''}" data-a="sv" data-v="${v}" title="${esc(name + ' · ' + detail)}" aria-label="${esc(name + ' · ' + detail)}"><span class="settlement-avatar">${ava}</span><span class="settlement-member"><b class="settlement-name">${esc(name)}</b>${chip}</span></button>`,
     chip = (r) => {
-      const bs = balStatus(r.due, r.mc, r.paid);
-      return `<span class="ch ${bs.cls}">${bs.amt ? settlementStatus(bs.kind) + ' ' + fx(bs.amt) : settlementStatus(bs.kind)}</span>`;
+      const status = r.due >= 0.005 ? t('due') : r.due <= -0.005 ? t('receiptReceiveShort') : t('receiptSettled');
+      const cls = r.due >= 0.005 ? 'w' : 'ok';
+      return `<span class="ch ${cls}"><span>${status}</span>${Math.abs(r.due) >= 0.005 ? `<span class="settlement-amount">${compactMoney(Math.abs(r.due))}</span>` : ''}</span>`;
     },
     list =
       row(
         'all',
         t('allm'),
         '<span class="av">∑</span>',
-        `<span class="ch l">${fx(c.cost)}</span>`,
-      ) + c.rows.map((r) => row(r.u.id, r.u.n, av(r.u), chip(r))).join(''),
+        `<span class="ch l settlement-amount">${compactMoney(c.cost)}</span>`,
+        fx(c.cost),
+      ) + c.rows.map((r) => row(r.u.id, r.u.n, av(r.u), chip(r),
+        (r.due >= 0.005 ? t('receiptDue') : r.due <= -0.005 ? t('receiptRefund') : t('receiptSettled')) + ' ' + fx(Math.abs(r.due)),
+      )).join(''),
+    selected = c.rows.find((r) => r.u.id == S.sv),
+    selectedName = selected ? selected.u.n : t('allm'),
+    options = [['all', t('allm')], ...c.rows.map((r) => [r.u.id, r.u.n])]
+      .map(([id, name]) => `<option value="${id}" ${S.sv == id ? 'selected' : ''}>${esc(name)}</option>`)
+      .join(''),
+    selectedBalance = selected ? chip(selected) : `<span class="ch l">${compactMoney(c.cost)}</span>`,
     pick = M
       ? ''
-      : `<div class="sl">${list}</div><label class="slsw"><span>${t('stfor')}</span><select class="slsel" data-a="svs">${[['all', t('allm')], ...c.rows.map((r) => { const bs = balStatus(r.due, r.mc, r.paid); return [r.u.id, r.u.n + ' · ' + (bs.amt ? settlementStatus(bs.kind) + ' ' + fx(bs.amt) : settlementStatus(bs.kind))]; })].map((o) => `<option value="${o[0]}" ${S.sv == o[0] ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+      : `<div class="sl settlement-picker">${list}</div><label class="slsw settlement-switch"><span>${t('stfor')}</span><select class="slsel" data-a="svs" title="${esc(selectedName)}">${options}</select></label><div class="settlement-selected-balance" title="${fx(selected ? Math.abs(selected.due) : c.cost)}">${selectedBalance}</div>`;
   return `<div class="stl"><div class="paper">${stDoc(c, S.sv)}</div><div class="card stp"><h3>${t(M ? 'rmyst' : 'stmt')}</h3><div class="mu sm" style="margin:2px 0 14px">${mn}</div>${pick}<div class="sa"><button class="btn" data-a="pdf">⬇ PDF</button><button class="btn g" data-a="png">⬇ PNG</button>${isAdm() ? `<button class="btn g" style="grid-column:1/-1" data-a="mailst">✉ ${t(S.sv === 'all' ? 'sendall' : 'sendm')}</button>` : ''}</div></div></div>`;
 }
