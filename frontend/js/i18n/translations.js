@@ -182,6 +182,8 @@ export const T = {
   search: ['Search…', 'খুঁজুন…'],
   tusers: ['Active users', 'সক্রিয় ইউজার'],
   entries: ['Entries', 'এন্ট্রি'],
+  bazarCredit: ['Bazar paid by member', 'সদস্যের দেওয়া বাজারের টাকা'],
+  mealCharge: ['Meal cost', 'মিল খরচ'],
   spent: ['Spent', 'খরচ'],
   share: ['Meal share', 'মিলের ভাগ'],
   cumc: ['Cumulative cost', 'ক্রমযোজিত খরচ'],

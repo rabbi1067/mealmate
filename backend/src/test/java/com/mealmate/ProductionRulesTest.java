@@ -109,7 +109,7 @@ class ProductionRulesTest extends TestSupport {
                         .content("{\"userId\":" + member + ",\"month\":\"2027-07\",\"day\":1,\"amount\":500}"))
                 .andExpect(status().isOk());
 
-        // totalMeals=4, cost=400+200=600, rate=150, due=600-500=100, balance=500+400-600=300
+        // totalMeals=4, cost=400+200=600, rate=150, due=600-400-500=-300, balance=500+400-600=300
         String s = mvc.perform(get("/api/settlement?month=2027-07").header("Authorization", bearer(sup)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalMeals").value(4.0))
@@ -122,7 +122,7 @@ class ProductionRulesTest extends TestSupport {
         JsonNode row = null;
         for (JsonNode r : json.readTree(s).get("rows")) if (r.get("userId").asLong() == member) row = r;
         assertNotNull(row);
-        assertEquals(100.0, row.get("due").asDouble());
+        assertEquals(-300.0, row.get("due").asDouble());
         assertEquals(300.0, row.get("balanceIncludingBazar").asDouble());
 
         mvc.perform(get("/api/dashboard?month=2027-07").header("Authorization", bearer(sup)))

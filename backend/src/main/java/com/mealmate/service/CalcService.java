@@ -9,7 +9,7 @@ import java.util.*;
 /**
  * Settlement / dashboard maths, matching the UI:
  *   mealRate = (member bazar + boro bazar) / total meals
- *   due      = meals * mealRate - paid        (bazar spend reported separately)
+ *   due      = meal cost - member bazar spend - payments
  * Roster = mealSheetEnabled users OR users with data that month; pending excluded.
  */
 @Service
@@ -57,15 +57,23 @@ public class CalcService {
         double totalPaid = payments.stream().mapToDouble(e -> e.amount).sum();
 
         List<Map<String, Object>> rows = new ArrayList<>();
+        double allocatedMeals = 0;
+        long allocatedCents = 0;
+        roster.sort(Comparator.comparing(u -> u.id));
         for (AppUser u : roster) {
             double m = meals.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.value).sum();
             double sp = bazar.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.amount).sum();
             double paid = payments.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.amount).sum();
-            double cost = m * rate;
+            // Allocate cumulative shares to whole paisa so member costs reconcile.
+            allocatedMeals += m;
+            long targetCents = Math.round(allocatedMeals * rate * 100);
+            double cost = (targetCents - allocatedCents) / 100.0;
+            allocatedCents = targetCents;
+            double balance = Views.round2(paid + sp - cost);
             rows.add(Views.map("userId", u.id, "name", u.name, "role", u.role,
                     "meals", Views.round2(m), "bazarSpent", Views.round2(sp), "paid", Views.round2(paid),
-                    "mealCost", Views.round2(cost), "due", Views.round2(cost - paid),
-                    "balanceIncludingBazar", Views.round2(paid + sp - cost)));
+                    "mealCost", Views.round2(cost), "due", Views.round2(-balance),
+                    "balanceIncludingBazar", balance));
         }
         return Views.map("month", month, "mealRate", Views.round2(rate),
                 "totalMeals", Views.round2(totalMeals), "memberBazarTotal", Views.round2(memberBazar),

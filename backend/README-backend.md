@@ -102,7 +102,7 @@ Rate limits per IP: login/register/forgot/reset 10/min each, API 300/min (429 + 
   previousMonth:{month,mealRate,totalMeals,totalCost,totalPaid}}` ·
   `GET /health` (public) · `/actuator/health`
 
-Meal rate = (member bazar + boro bazar) / total meals; due = meal cost − paid.
+Meal rate = (member bazar + boro bazar) / total meals. Member balance = member bazar spend + deposits − meal cost. A positive balance is refundable. The API reports due as the opposite of this balance.
 Roster/calc = `mealSheetEnabled` users, plus OFF users who already have data that month
 (so historical months stay correct after someone is toggled OFF); pending excluded.
 **New users default `mealSheetEnabled=false` for every role** — self-registration,

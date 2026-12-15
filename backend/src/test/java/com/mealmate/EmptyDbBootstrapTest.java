@@ -141,7 +141,7 @@ class EmptyDbBootstrapTest {
                 .andExpect(jsonPath("$.totalMeals").value(2.0))
                 .andExpect(jsonPath("$.totalCost").value(300.0))
                 .andExpect(jsonPath("$.mealRate").value(150.0))
-                .andExpect(jsonPath("$.rows[0].due").value(300.0));
+                .andExpect(jsonPath("$.rows[0].due").value(0.0));
         mvc.perform(get("/api/dashboard?month=2027-10").header("Authorization", "Bearer " + sup))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mealRate").value(150.0))

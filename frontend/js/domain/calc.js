@@ -23,15 +23,8 @@ export function calc(m) {
     bg = sum(big(m).map((x) => x.a)),
     cost = bs + bg,
     rate = T_ ? cost / T_ : 0;
-  rows.forEach((r) => {
-    r.mc = r.tm * rate;
-    r.due = r.mc - r.paid;
-  });
-  /* Server dashboard/analytics/settlement values win when provided.
-   Accepted shapes (all optional): scalars totalCost|cost, mealRate|rate,
-   totalMeals|meals, memberBazar|bazarTotal, boroBazar|boroBazarTotal,
-   totalPaid|paid; rows|members|balances:[{userId|id,totalMeals|meals,
-   spent|bazar,paid,mealCost|cost,due|balance}]. */
+  let allocationRate = rate;
+  const serverCosts = new Map();
   if (SRV.month === m && (SRV.dashboard || SRV.analytics || SRV.settlement)) {
     const num = (o, ks) => {
       if (!o) return undefined;
@@ -58,28 +51,29 @@ export function calc(m) {
       const pd2 = num(sr, ['paid']);
       if (pd2 !== undefined) r.paid = pd2;
       const mc = num(sr, ['mealCost', 'cost', 'mc']);
-      if (mc !== undefined) r.mc = mc;
-      const due = num(sr, ['due', 'balance']);
-      if (due !== undefined) r.due = due;
-      else if (mc !== undefined) r.due = r.mc - r.paid;
+      if (mc !== undefined) serverCosts.set(r.u.id, mc);
     });
     const vCost = pick(['totalCost', 'cost']),
       vRate = pick(['mealRate', 'rate']),
       vT = pick(['totalMeals', 'meals', 'T']),
-      vBs = pick(['memberBazar', 'bazarTotal', 'bs']),
+      vBs = pick(['memberBazarTotal', 'memberBazar', 'bazarTotal', 'bs']),
       vBg = pick(['boroBazarTotal', 'boroBazar', 'bg']);
     if (vBs !== undefined) bs = vBs;
     if (vBg !== undefined) bg = vBg;
     if (vCost !== undefined) cost = vCost;
     else if (vBs !== undefined || vBg !== undefined) cost = bs + bg;
     if (vT !== undefined) T_ = vT;
-    if (vRate !== undefined) rate = vRate;
-    else if (vCost !== undefined && T_) rate = cost / T_;
-    if (!sRows.length && vRate !== undefined)
-      rows.forEach((r) => {
-        r.mc = r.tm * rate;
-        r.due = r.mc - r.paid;
-      });
+    allocationRate = T_ ? cost / T_ : 0;
+    if (vCost === undefined && vRate !== undefined) allocationRate = vRate;
+    rate = vRate ?? allocationRate;
+  }
+  let allocatedMeals = 0, allocatedCents = 0;
+  for (const r of [...rows].sort((a, b) => a.u.id - b.u.id)) {
+    allocatedMeals += r.tm;
+    const targetCents = Math.round(allocatedMeals * allocationRate * 100);
+    r.mc = serverCosts.get(r.u.id) ?? (targetCents - allocatedCents) / 100;
+    allocatedCents = targetCents;
+    r.due = (Math.round(r.mc * 100) - Math.round(r.sp * 100) - Math.round(r.paid * 100)) / 100;
   }
   return {
     rows,
@@ -95,8 +89,8 @@ export function calc(m) {
 }
 
 export function balStatus(due, cost, paid) {
-  if (due > 0.5) return { cls: 'w', kind: 'owes', amt: due };
-  if (due < -0.5) return { cls: 'ok', kind: 'gets', amt: -due };
+  if (due >= 0.005) return { cls: 'w', kind: 'owes', amt: due };
+  if (due <= -0.005) return { cls: 'ok', kind: 'gets', amt: -due };
   if ((cost || 0) <= 0.005 && (paid || 0) <= 0.005) return { cls: 'l', kind: 'nodues', amt: 0 };
   return { cls: 'ok', kind: 'settled', amt: 0 };
 }
