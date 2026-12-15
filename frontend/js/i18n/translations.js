@@ -56,7 +56,7 @@ export const T = {
   actions: ['Actions', 'অ্যাকশন'],
   cost: ['Cost', 'খরচ'],
   gets: ['Gets back', 'পাবে'],
-  owes: ['Owes', 'দিবে'],
+  owes: ['Due', 'বাকি'],
   settled: ['Settled', 'পরিশোধিত'],
   nodues: ['No dues', 'বাকি নেই'],
   pdm: ['Per day meals', 'দৈনিক মিল'],
@@ -319,7 +319,7 @@ export const T = {
   nNew: ['You have {n} more new notification(s)', 'আরও {n}টি নতুন নোটিফিকেশন আছে'],
   nDue: ['Low balance', 'কম ব্যালেন্স'],
   nDueM: [
-    'You owe {a} for {m}. Please pay soon.',
+    'Your payment of {a} for {m} is due. Please pay soon.',
     '{m} মাসের জন্য আপনার {a} টাকা বাকি। দ্রুত পরিশোধ করুন।',
   ],
   nMeal: ['Your meals were updated', 'আপনার মিল আপডেট হয়েছে'],
@@ -355,7 +355,7 @@ export const T = {
   days: ['days', 'দিন'],
   sgFull: ['Your balance covers the rest of the month.', 'আপনার ব্যালেন্সে মাসের বাকি সময় চলবে।'],
   sgUntil: ['Your balance should last until about {d}.', 'আপনার ব্যালেন্সে প্রায় {d} পর্যন্ত চলবে।'],
-  sgOwe: ['You currently owe {a}. Please pay soon.', 'আপনার এখন {a} টাকা বাকি। দ্রুত পরিশোধ করুন।'],
+  sgOwe: ['Your current amount due is {a}. Please pay soon.', 'আপনার এখন {a} টাকা বাকি। দ্রুত পরিশোধ করুন।'],
   sgTop: [
     'To cover the full month, add about {a} more.',
     'পুরো মাস চালাতে আরও প্রায় {a} টাকা জমা দিন।',
