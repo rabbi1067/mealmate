@@ -165,19 +165,28 @@ public class StatementMailController extends Base {
             }
             double mealCost = num(meals.get("mealCost"));
             double roomCost = num(bills.get("total"));
-            double due = Views.round2(num(meals.get("due")) + num(bills.get("due")));
-            lines.add("Meals: " + trim(num(meals.get("meals"))));
-            lines.add("Total room bills: " + money(roomCost));
-            lines.add("Meal cost: " + money(mealCost));
-            lines.add("Total charges: " + money(roomCost + mealCost));
-            lines.add("Bazar paid by member: " + money(num(meals.get("bazarSpent"))));
-            lines.add("Meal payments: " + money(num(meals.get("paid"))));
-            lines.add("Room payments: " + money(num(bills.get("paid"))));
+            double bazar = num(meals.get("bazarSpent"));
+            double mealPaid = num(meals.get("paid"));
+            double roomPaid = num(bills.get("paid"));
+            double charges = Views.round2(roomCost + mealCost);
+            double due = Views.round2(charges - bazar - mealPaid - roomPaid);
+            addMarsAmount(lines, "Total room bills", roomCost);
+            double mealCount = num(meals.get("meals"));
+            if (mealCount != 0) lines.add("Meals: " + trim(mealCount));
+            addMarsAmount(lines, "Meal cost", mealCost);
+            addMarsAmount(lines, "Total charges", charges);
+            addMarsAmount(lines, "Less total bazar", -bazar);
+            addMarsAmount(lines, "Meal payments", -mealPaid);
+            addMarsAmount(lines, "Room payments", -roomPaid);
             lines.add(due > 0 ? "Amount due: " + money(due)
                     : due < 0 ? "Amount to receive: " + money(-due) : "Settled");
             out.put(id, String.join("\n", lines));
         }
         return out;
+    }
+
+    private static void addMarsAmount(List<String> lines, String label, double amount) {
+        if (Views.round2(amount) != 0) lines.add(label + ": " + money(amount));
     }
 
     private static Map<Long, Map<String, Object>> rowsByUser(Map<String, Object> summary) {

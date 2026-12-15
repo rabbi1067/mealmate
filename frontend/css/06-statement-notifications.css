@@ -608,3 +608,17 @@
   margin-top: 3px;
   font-size: 12px;
 }
+
+.mars-table .mars-section-heading th {
+  padding-top: 18px;
+  background: transparent;
+  color: #35603a;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.mars-table tfoot th,
+.mars-table tfoot td {
+  border-top: 2px solid #35603a;
+}

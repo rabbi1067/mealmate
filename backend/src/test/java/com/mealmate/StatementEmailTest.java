@@ -96,7 +96,8 @@ class StatementEmailTest extends TestSupport {
                 .andExpect(jsonPath("$.queued").value(1));
         verify(mail).sendStatementAsync(eq("Member One"), eq(MEMBER1), anyString(),
                 contains("Mars Statement"), argThat(text -> text.contains("Room rent: 2500.00")
-                        && text.contains("Meal cost: 300.00") && text.contains("Bazar paid by member: 1000.00")
+                        && text.contains("Meal cost: 300.00") && text.contains("Less total bazar: -1000.00")
+                        && !text.contains("Room payments:")
                         && text.contains("Amount to receive: 200.00")),
                 anyString(), eq("mars"), eq("2026-11"), anyLong(), anyString(), eq("super"));
     }

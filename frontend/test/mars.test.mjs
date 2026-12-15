@@ -38,3 +38,24 @@ test('Mars reports combine server balances and keep member views private', () =>
   openMailer('mars');
   assert.deepEqual(S.ml.sel, [2]);
 });
+
+test('receipt follows room, meal and bazar, then deductions and live balance', () => {
+  const month = S.month;
+  SRV.settlement.rows[0] = {userId: 1, meals: 12.25, mealCost: 4234.73, bazarSpent: 5322, paid: 0};
+  SRV.room.rows[0] = {userId: 1, shares: {4: 3888.50}, total: 3888.50, paid: 0};
+  let report = marsCalc(month);
+  let html = marsInner(report, report.rows[0], month);
+  assert.ok(html.indexOf('Room bills') < html.indexOf('Meals and bazar'));
+  assert.ok(html.indexOf('Meals and bazar') < html.indexOf('Balance calculation'));
+  assert.match(html, /− ৳5,322.00/);
+  assert.match(html, /Amount due<\/th>[\s\S]*৳2,801.23/);
+  assert.doesNotMatch(html, /Meal payments|Room payments|৳0.00/);
+  SRV.room.rows[0].paid = 3000;
+  report = marsCalc(month);
+  html = marsInner(report, report.rows[0], month);
+  assert.match(html, /Room payments[\s\S]*− ৳3,000.00/);
+  assert.match(html, /Amount to receive<\/th>[\s\S]*\+ ৳198.77/);
+  SRV.room.rows[0].paid = 2801.23;
+  report = marsCalc(month);
+  assert.equal(report.rows[0].due, 0);
+});

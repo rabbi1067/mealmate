@@ -2,7 +2,7 @@ import { exportDoc } from '../components/export-doc.js';
 import { paperLogo } from '../components/logo.js';
 import { fmtD, fx, mf, mfull } from '../core/format.js';
 import { esc } from '../core/utils.js';
-import { marsBalances, marsCalc, marsLines } from '../domain/mars.js';
+import { marsBalance, marsCalc, marsSections } from '../domain/mars.js';
 import { t } from '../i18n/i18n.js';
 import { S, cu, isAdm } from '../state/store.js';
 
@@ -13,28 +13,40 @@ export function marsSelection(report) {
 }
 
 function amountRows(lines) {
-  return lines.map(([label, value]) => `<tr><th scope="row">${esc(label)}</th><td>${fx(value)}</td></tr>`).join('');
+  return lines.map(([label, value]) => `<tr><th scope="row">${esc(label)}</th><td>${value < 0 ? '− ' : ''}${fx(Math.abs(value))}</td></tr>`).join('');
 }
 
 export function marsInner(report, row, month) {
   if (row === undefined || (!row && !report.rows.length)) return `<p>${t('noentries')}</p>`;
-  const table = `<table class="pt mars-table"><tbody>${amountRows(marsLines(report, row))}</tbody>
-    <tfoot>${amountRows(marsBalances(report, row))}</tfoot></table>`;
+  const [balanceLabel, balance] = marsBalance(report, row);
+  const receives = balanceLabel === t('receiptRefund');
+  const table = `<table class="pt mars-table">${marsSections(report, row).map(([heading, lines]) =>
+    `<tbody><tr class="mars-section-heading"><th colspan="2" scope="rowgroup">${heading}</th></tr>
+      ${amountRows(lines)}</tbody>`).join('')}
+    <tfoot><tr><th scope="row">${balanceLabel}</th>
+      <td class="${balance ? (receives ? 'pg' : 'po') : ''}">${receives ? '+ ' : ''}${fx(balance)}</td></tr></tfoot></table>`;
   const members = row ? '' : `<h4>${t('mem')}</h4><table class="pt mars-table">
     <thead><tr><th scope="col">${t('name')}</th><th scope="col">${t('final')}</th></tr></thead>
     <tbody>${report.rows.map((member) => {
-      const [[label, amount]] = marsBalances(report, member);
+      const [label, amount] = marsBalance(report, member);
+      const details = [[t('marsRoomTotal'), member.room?.tot], [t('mealCharge'), member.meal?.mc],
+        [t('receiptBazarPaid'), member.meal?.sp]]
+        .filter(([, value]) => value)
+        .map(([caption, value]) => `${caption} ${fx(value)}`).join(' · ');
       return `<tr><th scope="row">${esc(member.u.n)}
-        <span class="mars-member-details">${t('marsRoomTotal')} ${fx(member.room?.tot ?? 0)} ·
-        ${t('mealCharge')} ${fx(member.meal?.mc ?? 0)} ·
-        ${t('receiptBazarPaid')} ${fx(member.meal?.sp ?? 0)}</span></th>
-        <td>${label}<br>${fx(amount)}</td></tr>`;
+        ${details ? `<span class="mars-member-details">${details}</span>` : ''}</th>
+        <td>${label}${amount ? `<br>${fx(amount)}` : ''}</td></tr>`;
     }).join('')}</tbody></table>`;
+  const meals = row ? row.meal?.tm ?? 0 : report.meal.T;
+  const rate = report.meal.rate;
+  const mealStats = [
+    meals && `<div><small>${t('ml')}</small><b>${mf(meals)}</b></div>`,
+    meals && rate && `<div><small>${t('rate')}</small><b>${fx(rate)}</b></div>`,
+  ].filter(Boolean);
   return `<div class="ph receipt-header"><div>${paperLogo()}<div class="pm">${t('marsTitle')}</div></div>
     <div style="text-align:right"><b>${esc(row ? row.u.n : t('allm'))}</b><div class="pm">${mfull(month)}</div></div></div>
-    <div class="pk"><div><small>${t('ml')}</small><b>${mf(row ? row.meal?.tm ?? 0 : report.meal.T)}</b></div>
-    <div><small>${t('rate')}</small><b>${fx(report.meal.rate)}</b></div></div>
-    <h4>${t('marsBreakdown')}</h4>${table}${members}<p class="pm">${t('gen')} ${fmtD(Date.now())}</p>`;
+    ${mealStats.length ? `<div class="pk">${mealStats.join('')}</div>` : ''}
+    ${table}${members}<p class="pm">${t('gen')} ${fmtD(Date.now())}</p>`;
 }
 
 export function marsV() {
