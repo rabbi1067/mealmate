@@ -43,6 +43,28 @@ public class BazarController extends Base {
         adminNotify.notifyAdmins(actor.id(), "bazar-update", summary, summary + ".", "bazar@" + month);
     }
 
+    @GetMapping("/bazar/{id}/reason")
+    public Map<String, Object> bazarReason(@PathVariable Long id) {
+        requireAdmin();
+        findOr404(BazarEntry.class, id);
+        return Views.map("reason", latestReason(id, "Bazar add", "Bazar edit"));
+    }
+
+    @GetMapping("/boro-bazar/{id}/reason")
+    public Map<String, Object> boroReason(@PathVariable Long id) {
+        requireAdmin();
+        findOr404(BoroBazar.class, id);
+        return Views.map("reason", latestReason(id, "Boro bazar add", "Boro bazar edit"));
+    }
+
+    private String latestReason(Long id, String add, String edit) {
+        return dao.queryLimit(ActivityLog.class,
+                "select a from ActivityLog a where a.module='bazar' and a.recordId=?1 "
+                        + "and (a.action=?2 or a.action=?3) and a.reason is not null "
+                        + "and trim(a.reason) <> '' order by a.id desc", 1, id, add, edit)
+                .stream().findFirst().map(log -> log.reason).orElse("");
+    }
+
     // ---------- member bazar ----------
     @GetMapping("/bazar")
     public Map<String, Object> bazar(@RequestParam(required = false) String month) {
@@ -63,7 +85,7 @@ public class BazarController extends Base {
         e.userId = owner; e.month = r.month(); e.day = r.day(); e.amount = r.amount(); e.note = nz(r.note());
         dao.save(e);
         audit.log("Bazar add", "bazar", target.name + " · " + r.month() + "-" + r.day(),
-                "—", r.amount() + (e.note.isEmpty() ? "" : " · " + e.note), r.reason(), r.month());
+                "—", r.amount() + (e.note.isEmpty() ? "" : " · " + e.note), r.reason(), r.month(), e.id);
         notifyBazar("added", target.name + " · " + money(r.amount()) + " · "
                 + AdminNotificationService.dateLabel(r.month(), r.day()), r.month());
         return Views.map("entry", Views.bazar(e));
@@ -81,7 +103,7 @@ public class BazarController extends Base {
         dao.save(e);
         audit.log("Bazar edit", "bazar", nameOf(e.userId) + " · " + e.month + "-" + e.day,
                 before, nameOf(e.userId) + " · " + e.amount + " · " + e.month + "-" + e.day + " · " + e.note,
-                r.reason(), e.month);
+                r.reason(), e.month, e.id);
         notifyBazar("edited", nameOf(e.userId) + " · " + money(e.amount) + " · "
                 + AdminNotificationService.dateLabel(e.month, e.day), e.month);
         return Views.map("entry", Views.bazar(e));
@@ -118,7 +140,7 @@ public class BazarController extends Base {
         BoroBazar e = new BoroBazar();
         apply(e, r); dao.save(e);
         audit.log("Boro bazar add", "bazar", e.product + " · " + e.month, "—",
-                e.amount + " · qty " + e.quantity, r.reason(), e.month);
+                e.amount + " · qty " + e.quantity, r.reason(), e.month, e.id);
         notifyBazar("added boro", e.product + " · " + money(e.amount) + " · "
                 + AdminNotificationService.dateLabel(e.month, e.day), e.month);
         return Views.map("entry", Views.boro(e));
@@ -134,7 +156,7 @@ public class BazarController extends Base {
         String before = describeBoro(e);
         apply(e, r); dao.save(e);
         audit.log("Boro bazar edit", "bazar", e.product + " · " + e.month, before,
-                describeBoro(e), r.reason(), e.month);
+                describeBoro(e), r.reason(), e.month, e.id);
         notifyBazar("edited boro", e.product + " · " + money(e.amount) + " · "
                 + AdminNotificationService.dateLabel(e.month, e.day), e.month);
         return Views.map("entry", Views.boro(e));

@@ -84,6 +84,31 @@ export const ask = (title, msg, fn, ok, danger) => {
   draw();
 };
 
+function previousReasonsHtml(items) {
+  return items.map(([name, reason]) => `<div><b>${esc(name || t('previousReason'))}</b>
+    <div class="mu" style="overflow-wrap:anywhere;white-space:pre-wrap">${esc(reason)}</div></div>`).join('');
+}
+
+export async function showPreviousReasons(load) {
+  const modal = S.modal;
+  if (!modal) return;
+  modal.previousReasons = [];
+  let items;
+  try {
+    items = await load();
+  } catch (error) {
+    if (S.modal === modal) toast(error.message, 'err');
+    return;
+  }
+  if (S.modal !== modal) return;
+  modal.previousReasons = items;
+  const history = g('previous-reasons');
+  if (history) {
+    history.innerHTML = previousReasonsHtml(items);
+    history.hidden = !items.length;
+  }
+}
+
 export function modalV() {
   const m = S.modal;
   if (!m) return '';
@@ -107,5 +132,5 @@ export function modalV() {
           : c;
     return `<label class="${f.full ? 'fw' : ''}">${esc(f.l)}${w}</label>${f.meter ? `<div class="mt" id="mtw2" hidden><i id="mi2"></i></div><div class="sm mu" id="mx2" style="margin-top:6px" hidden></div>` : ''}`;
   };
-  return `<div class="ov" data-a="mclose"><form class="md ${m.wide ? 'wide' : ''}"><h3>${esc(m.title)}</h3>${m.msg ? `<div class="mu">${esc(m.msg)}</div>` : ''}${m.pre ? m.pre() : ''}${m.grid ? '<div class="mg">' : ''}${(m.f || []).map(fld).join('')}${m.grid ? '</div>' : ''}${m.qf ? `<div class="qf"><div><b>${t('qfa')}</b><div class="mu sm">${t('qfh')}</div></div><span class="ir"><input id="qfv" type="number" step="0.25" min="0" max="5" value="0"><button type="button" class="btn s" data-a="qfapply">${t('apply')}</button></span></div>` : ''}${m.dm && needR(S.month) ? `<label>${t('reason')}<input data-k="rs" type="text" autocomplete="off"></label>` : ''}<div class="err" id="me"></div><div class="mb">${m.alt ? `<button type="button" class="btn g ${m.alt.cls || ''}" data-a="malt">${esc(m.alt.l)}</button>` : ''}<span style="flex:1"></span><button type="button" class="btn g" data-a="mx">${t('cancel')}</button><button type="submit" id="mok" class="btn ${m.danger ? 'd' : ''}" data-a="mok" ${m.gate ? 'disabled' : ''}>${m.ok || t('save')}</button></div></form></div>`;
+  return `<div class="ov" data-a="mclose"><form class="md ${m.wide ? 'wide' : ''}"><h3>${esc(m.title)}</h3>${m.msg ? `<div class="mu">${esc(m.msg)}</div>` : ''}${m.pre ? m.pre() : ''}${m.grid ? '<div class="mg">' : ''}${(m.f || []).map(fld).join('')}${m.grid ? '</div>' : ''}${m.qf ? `<div class="qf"><div><b>${t('qfa')}</b><div class="mu sm">${t('qfh')}</div></div><span class="ir"><input id="qfv" type="number" step="0.25" min="0" max="5" value="0"><button type="button" class="btn s" data-a="qfapply">${t('apply')}</button></span></div>` : ''}${m.dm && needR(S.month) ? `<label>${t('reason')}<input data-k="rs" type="text" autocomplete="off"></label>` : ''}${m.reasonHistory ? `<div id="previous-reasons" aria-label="${t('previousReason')}" ${m.previousReasons?.length ? '' : 'hidden'}>${previousReasonsHtml(m.previousReasons || [])}</div>` : ''}<div class="err" id="me"></div><div class="mb">${m.alt ? `<button type="button" class="btn g ${m.alt.cls || ''}" data-a="malt">${esc(m.alt.l)}</button>` : ''}<span style="flex:1"></span><button type="button" class="btn g" data-a="mx">${t('cancel')}</button><button type="submit" id="mok" class="btn ${m.danger ? 'd' : ''}" data-a="mok" ${m.gate ? 'disabled' : ''}>${m.ok || t('save')}</button></div></form></div>`;
 }

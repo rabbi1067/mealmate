@@ -1,3 +1,4 @@
+import { showPreviousReasons } from '../components/modal.js';
 // Meal Sheet page: grid/calendar, day editor, range fill.
 import { apiMutate, patchMealCache, syncIfChanged } from '../api/bootstrap.js';
 import { apiFetch } from '../api/client.js';
@@ -49,6 +50,7 @@ export function openDay(d, fu, value) {
   if (locked(m)) return toast(t('closedmsg'));
   S.modal = {
     dm: 1,
+    reasonHistory: isAdm(),
     title: fdl(m, d + 1),
     msg: t('mealpop'),
     focus: fu ? 'u' + fu : '',
@@ -97,6 +99,11 @@ export function openDay(d, fu, value) {
     },
   };
   draw();
+  if (isAdm()) showPreviousReasons(async () => {
+    const { reasons } = await apiFetch(`/api/meals/reasons?month=${encodeURIComponent(m)}&day=${d + 1}`);
+    return c.rows.filter((row) => reasons[row.u.id])
+      .map((row) => [`${t('previousReason')} · ${row.u.n}`, reasons[row.u.id]]);
+  });
 }
 
 const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];

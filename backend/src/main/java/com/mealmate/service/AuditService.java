@@ -38,8 +38,14 @@ public class AuditService {
     }
     public void log(String action, String module, String target, String before, String after,
                     String reason, String month) {
+        log(action, module, target, before, after, reason, month, null);
+    }
+
+    public void log(String action, String module, String target, String before, String after,
+                    String reason, String month, Long recordId) {
         AuthPrincipal p = AuthPrincipal.current();
         ActivityLog e = new ActivityLog();
+        e.recordId = recordId;
         if (p != null) { e.actorId = p.id(); e.actorName = p.name(); e.actorRole = p.role(); }
         e.action = action; e.module = module; e.target = target;
         e.beforeText = before == null ? "—" : before;

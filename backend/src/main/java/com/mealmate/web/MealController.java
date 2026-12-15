@@ -1,5 +1,6 @@
 package com.mealmate.web;
 
+import com.mealmate.domain.ActivityLog;
 import com.mealmate.domain.AppUser;
 import com.mealmate.domain.MealEntry;
 import com.mealmate.repo.Dao;
@@ -45,6 +46,39 @@ public class MealController extends Base {
         return Views.map("month", m, "state", settings.monthState(m),
                 "entries", entries.stream().map(Views::meal).toList(),
                 "meals", matrix(m, entries));
+    }
+
+    /** Latest recorded reason per persisted entry on the selected day. */
+    @GetMapping("/reasons")
+    public Map<String, Object> reasons(@RequestParam String month, @RequestParam int day) {
+        requireAdmin();
+        checkDay(month, day);
+        List<MealEntry> entries = dao.query(MealEntry.class,
+                "select e from MealEntry e where e.month=?1 and e.day=?2", month, day);
+        String date = month + "-" + String.format(Locale.ROOT, "%02d", day);
+        List<ActivityLog> logs = dao.query(ActivityLog.class,
+                "select a from ActivityLog a where a.module='meal' and a.month=?1 "
+                        + "and a.reason is not null order by a.id desc", month);
+        Map<Long, String> reasons = new LinkedHashMap<>();
+        Map<Long, String> targets = new HashMap<>();
+        Map<String, Integer> nameCounts = new HashMap<>();
+        for (AppUser user : dao.all(AppUser.class)) {
+            targets.put(user.id, user.name + " · " + date);
+            nameCounts.merge(user.name + " · " + date, 1, Integer::sum);
+        }
+        for (MealEntry entry : entries) {
+            String target = targets.get(entry.userId);
+            for (ActivityLog log : logs) {
+                boolean matches = Objects.equals(entry.id, log.recordId)
+                        || (log.recordId == null && Objects.equals(target, log.target)
+                            && nameCounts.getOrDefault(target, 0) == 1);
+                if (matches && !log.reason.isBlank()) {
+                    reasons.put(entry.userId, log.reason);
+                    break;
+                }
+            }
+        }
+        return Views.map("reasons", reasons);
     }
 
     /** {userId: [day1..dayN]} matrix, as the frontend meal sheet uses. */
@@ -153,7 +187,7 @@ public class MealController extends Base {
         dao.save(e);
         audit.log(value == 0 ? "Meal delete" : (before == 0 ? "Meal add" : "Meal edit"), "meal",
                 target.name + " · " + month + "-" + String.format("%02d", day),
-                String.valueOf(before), String.valueOf(value), reason, month);
+                String.valueOf(before), String.valueOf(value), reason, month, e.id);
         return true;
     }
 }

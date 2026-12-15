@@ -1,3 +1,5 @@
+import { apiFetch } from '../api/client.js';
+import { showPreviousReasons } from '../components/modal.js';
 // Bazar page: member bazar + boro bazar lists and editors.
 import { apiMutate } from '../api/bootstrap.js';
 import { av, ico } from '../components/icons.js';
@@ -85,6 +87,7 @@ export function openBz(id, uid) {
   if (locked(m)) return toast(t('closedmsg'));
   S.modal = {
     dm: 1,
+    reasonHistory: Boolean(x && isAdm()),
     title: x ? t('edit') : t('addb').slice(2),
     msg: x
       ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
@@ -135,6 +138,10 @@ export function openBz(id, uid) {
     },
   };
   draw();
+  if (x && isAdm()) showPreviousReasons(async () => {
+    const { reason } = await apiFetch(`/api/bazar/${x.id}/reason`);
+    return reason ? [['', reason]] : [];
+  });
 }
 
 export function openBig(id) {
@@ -147,6 +154,7 @@ export function openBig(id) {
   if (locked(m)) return toast(t('closedmsg'));
   S.modal = {
     dm: 1,
+    reasonHistory: Boolean(x && isAdm()),
     title: x ? t('edit') : t('addbig').slice(2),
     msg: x
       ? `${t('dt')}: ${fdl(m, x.d)} · ${fmtTm(x.ts)}`
@@ -185,4 +193,8 @@ export function openBig(id) {
     },
   };
   draw();
+  if (x && isAdm()) showPreviousReasons(async () => {
+    const { reason } = await apiFetch(`/api/boro-bazar/${x.id}/reason`);
+    return reason ? [['', reason]] : [];
+  });
 }

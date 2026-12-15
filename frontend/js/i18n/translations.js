@@ -285,6 +285,7 @@ export const T = {
   stClosed: ['Closed · {d}', 'ক্লোজড · {d}'],
   closedmsg: ['This month is closed.', 'এই মাস ক্লোজড।'],
   reason: ['Reason for change', 'পরিবর্তনের কারণ'],
+  previousReason: ['Recorded reason', 'আগে সংরক্ষিত কারণ'],
   reasonbad: ['Enter a reason (at least 5 characters).', 'কারণ লিখুন (কমপক্ষে ৫ অক্ষর)।'],
   lkS: ['{m} is closed. Changes need a reason.', '{m} ক্লোজড। পরিবর্তনে কারণ লাগবে।'],
   lkU: ['{m} is closed (read-only).', '{m} ক্লোজড (শুধু দেখা যাবে)।'],

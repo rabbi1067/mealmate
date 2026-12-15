@@ -87,14 +87,46 @@ class CalendarAndBrandingTest extends TestSupport {
                     Double.class, past, user));
             assertTrue(fixtureJdbc.queryForObject(
                     "select count(*) from activity_logs where reason=?", Integer.class, reason) > 0);
+            // Existing audit events predate the stable record reference.
+            fixtureJdbc.update("update activity_logs set record_id=null where reason=?", reason);
+            mvc.perform(get("/api/meals/reasons").param("month", past).param("day", "28")
+                            .header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.reasons['" + user + "']").value(reason));
+            mvc.perform(get("/api/meals/reasons").param("month", past).param("day", "28")
+                            .header("Authorization", member))
+                    .andExpect(status().isForbidden());
+            String revision = "Recount meals using the paper register";
+            mvc.perform(put("/api/meals/day").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(historical.replace("3.25", "4.0") + ",\"reason\":\"" + revision + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(1));
+            mvc.perform(get("/api/meals/reasons").param("month", past).param("day", "28")
+                            .header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.reasons['" + user + "']").value(revision));
+            assertEquals(1, fixtureJdbc.queryForObject(
+                    "select count(*) from activity_logs where reason=?", Integer.class, reason));
             mvc.perform(put("/api/meals/day").header("Authorization", admin)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"month\":\"" + future + "\"" + entry + ",\"reason\":\"" + reason + "\"}"))
                     .andExpect(status().isBadRequest());
         } finally {
             fixtureJdbc.update("delete from meal_entries where month_key=? and user_id=? and day_no=28", past, user);
-            fixtureJdbc.update("delete from activity_logs where reason=?", reason);
+            fixtureJdbc.update("delete from activity_logs where reason in (?,?)", reason, "Recount meals using the paper register");
         }
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void savedBazarReasonBelongsToOneEntry() throws Exception {
+        String admin = bearer(token(ADMIN));
+        String month = java.time.YearMonth.now(Views.DHAKA).minusMonths(2).toString();
+        String bazar = "{\"month\":\"" + month + "\",\"day\":26,\"amount\":321,\"reason\":\"Receipt correction\"}";
+        var response = mvc.perform(post("/api/bazar").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(bazar))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        long id = json.readTree(response.getContentAsString()).path("entry").path("id").asLong();
+        mvc.perform(get("/api/bazar/" + id + "/reason").header("Authorization", bearer(token(MANAGER))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("Receipt correction"));
     }
 
     @Test
