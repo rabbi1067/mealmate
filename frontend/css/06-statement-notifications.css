@@ -437,3 +437,11 @@
     top: 12px;
   }
 }
+
+.pt tfoot .receipt-balance td {
+  border-top: 2px solid var(--gt);
+  padding-top: 14px;
+  padding-bottom: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}

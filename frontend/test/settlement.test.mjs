@@ -13,8 +13,8 @@ test('member market payments offset meal costs in the statement', () => {
   const statement = calc(month);
   assert.equal(statement.rate, 50);
   assert.deepEqual(statement.rows.map(r => r.due), [-1000, 1000]);
-  assert.match(indInner(statement, 1), /Gets back/);
-  assert.match(indInner(statement, 2), /Owes/);
+  assert.match(indInner(statement, 1), /Amount to receive/);
+  assert.match(indInner(statement, 2), /Amount due/);
 
   PAID[month] = { 2: 1000 };
   assert.match(indInner(calc(month), 2), /Settled/);
@@ -32,5 +32,5 @@ test('member market payments offset meal costs in the statement', () => {
   PAID[month] = {};
   const fractional = calc(month);
   assert.equal(fractional.rows.reduce((sum, r) => sum + Math.round(r.due * 100), 0), 0);
-  assert.match(indInner(fractional, 2), /Owes/);
+  assert.match(indInner(fractional, 2), /Amount due/);
 });
