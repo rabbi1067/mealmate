@@ -17,7 +17,12 @@ test('member market payments offset meal costs in the statement', () => {
   assert.match(indInner(statement, 2), /Amount due/);
 
   const receipt = indInner(statement, 1);
-  assert.ok(receipt.indexOf('Total bazar') < receipt.indexOf('Settlement summary'));
+  assert.ok(receipt.indexOf('receipt-bazar-total') < receipt.indexOf('receipt-cost'));
+  assert.doesNotMatch(receipt, /receipt-summary/);
+  const cards = receipt.slice(receipt.indexOf('receipt-kpis'), receipt.indexOf('<h4>'));
+  for (const label of ['Meals', 'Meal rate', 'Meal cost', 'Bazar paid by member', 'Paid', 'Final balance']) {
+    assert.ok(cards.includes(label), label);
+  }
   assert.match(receipt, /Less total bazar/);
   S.lang = 'bn';
   assert.match(indInner(statement, 1), /পাবেন/);

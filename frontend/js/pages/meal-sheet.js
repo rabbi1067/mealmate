@@ -133,7 +133,8 @@ export function msDayBodyHtml(m, day, c, rows, lkd) {
   const dIdx = day - 1,
     chip = (r) => {
       const bs = balStatus(r.due, r.mc, r.paid);
-      return `<span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span>`;
+      const label = t(bs.kind === 'owes' ? 'due' : bs.kind);
+      return `<span class="ch ${bs.cls}">${bs.amt ? label + ' ' + fx(bs.amt, 0) : label}</span>`;
     };
   return `<div class="sumstrip"><div class="sbox"><small>${t('dayMeals')}</small><b>${mf(c.pd[dIdx] || 0)}</b></div><div class="sbox"><small>${t('monthTot')}</small><b>${mf(c.T)}</b></div><div class="sbox"><small>${t('rate')}</small><b>${fx(c.rate)}</b></div></div>
 <div class="mlist">${rows.map((r) => {
@@ -208,7 +209,8 @@ export function mealsList() {
     off = (new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).getDay() + 1) % 7;
   const chip = (r) => {
     const bs = balStatus(r.due, r.mc, r.paid);
-    return `<span class="ch ${bs.cls}">${bs.amt ? t(bs.kind) + ' ' + fx(bs.amt, 0) : t(bs.kind)}</span>`;
+    const label = t(bs.kind === 'owes' ? 'due' : bs.kind);
+    return `<span class="ch ${bs.cls}">${bs.amt ? label + ' ' + fx(bs.amt, 0) : label}</span>`;
   };
   const th = days
     .map(
@@ -220,7 +222,7 @@ export function mealsList() {
     rows
       .map(
         (r) =>
-          `<tr class="${r.due > 0.5 ? 'ow' : ''}"><td><div class="nm">${esc(r.u.n)}</div>${r.due > 0.5 ? `<div class="ns">${t('owes')} ${fx(r.due, 0)}</div>` : ''}</td>${days
+          `<tr class="${r.due > 0.5 ? 'ow' : ''}"><td><div class="nm">${esc(r.u.n)}</div>${r.due > 0.5 ? `<div class="ns">${t('due')} ${fx(r.due, 0)}</div>` : ''}</td>${days
             .map((d) => {
               const v = r.ml[d] || 0;
               return `<td class="mc ${v ? '' : 'z'} ${isC && d + 1 === TODAY ? 't' : ''} ${lkd ? 'lk' : ''}" data-a="cell" data-u="${r.u.id}" data-d="${d}">${mf(v)}</td>`;

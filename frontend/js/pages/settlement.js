@@ -56,17 +56,15 @@ export function indInner(c, uid) {
       )
       .join('') ||
     `<tr><td colspan="3" class="pm" style="text-align:center">${t('noentries')}</td></tr>`;
-  return `<div class="ph"><div>${paperLogo()}<div class="pm">${t('stmt')}</div></div><div style="text-align:right"><b style="font-size:18px">${esc(u.n)}</b><div class="pm">${esc(u.e)}</div><div class="pm">${mfull(m)}</div></div></div>
-<div class="pk"><div><small>${t('ml')}</small><b>${mf(r.tm)}</b></div><div><small>${t('rate')}</small><b>${fx(c.rate)}</b></div><div><small>${t('mealCharge')}</small><b>${fx(r.mc)}</b></div></div>
-<h4>${t('yb')}</h4><div class="po2"><table class="pt"><thead><tr><th>${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th></tr></thead><tbody>${rows}</tbody><tfoot>
-<tr><td colspan="2">${t('receiptBazarTotal')}</td><td>${fx(r.sp)}</td></tr>
+  return `<div class="ph receipt-header"><div>${paperLogo()}<div class="pm">${t('stmt')}</div></div><div style="text-align:right"><b style="font-size:18px">${esc(u.n)}</b><div class="pm">${esc(u.e)}</div><div class="pm">${mfull(m)}</div></div></div>
+<div class="pk receipt-kpis"><div><small>${t('ml')}</small><b>${mf(r.tm)}</b></div><div><small>${t('rate')}</small><b>${fx(c.rate)}</b></div><div><small>${t('mealCharge')}</small><b>${fx(r.mc)}</b></div><div><small>${t('receiptBazarPaid')}</small><b>${fx(r.sp)}</b></div><div><small>${t('paid')}</small><b>${fx(r.paid)}</b></div><div class="fin ${cls}"><small>${t('final')}</small><span class="receipt-status">${balanceLabel}</span><b>${fx(Math.abs(bal))}</b></div></div>
+<h4>${t('yb')}</h4><div class="po2"><table class="pt receipt-table"><thead><tr><th>${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th></tr></thead><tbody>${rows}</tbody><tfoot>
+<tr class="receipt-bazar-total"><td colspan="2">${t('receiptBazarTotal')}</td><td>${fx(r.sp)}</td></tr>
+<tr class="receipt-cost"><td colspan="2">${t('mealCharge')}</td><td>${fx(r.mc)}</td></tr>
+<tr class="receipt-deduction"><td colspan="2">${t('receiptLessBazar')}</td><td>− ${fx(r.sp)}</td></tr>
+${r.paid ? `<tr class="receipt-deduction"><td colspan="2">${t('receiptLessPaid')}</td><td>− ${fx(r.paid)}</td></tr>` : ''}
+<tr class="receipt-balance"><td colspan="2">${balanceLabel}</td><td class="${cls}">${fx(Math.abs(bal))}</td></tr>
 </tfoot></table></div>
-<div class="receipt-summary"><h4>${t('receiptSummary')}</h4><table class="pt"><tbody>
-<tr><td>${t('mealCharge')}</td><td>${fx(r.mc)}</td></tr>
-<tr><td>${t('receiptLessBazar')}</td><td>− ${fx(r.sp)}</td></tr>
-${r.paid ? `<tr><td>${t('receiptLessPaid')}</td><td>− ${fx(r.paid)}</td></tr>` : ''}
-</tbody><tfoot><tr class="receipt-balance"><td>${balanceLabel}</td><td class="${cls}">${fx(Math.abs(bal))}</td></tr></tfoot>
-</table></div>
 <h4>${t('daily')}</h4><div class="dg">${Array.from({ length: c.D }, (_, i) => `<div><small>${bn(i + 1)}</small>${mf(r.ml[i] || 0)}</div>`).join('')}</div>
 <p class="pm" style="margin:18px 0 0">${t('gen')} ${fmtD(Date.now())}</p>`;
 }

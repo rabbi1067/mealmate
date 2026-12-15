@@ -438,19 +438,75 @@
   }
 }
 
-.pt tfoot .receipt-balance td {
-  border-top: 2px solid var(--gt);
+.receipt-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.receipt-kpis > div {
+  min-width: 0;
+}
+.receipt-kpis b {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.receipt-status {
+  display: block;
+  margin: 4px 0;
+  font-size: 12px;
+}
+.receipt-table {
+  table-layout: fixed;
+}
+.receipt-table th:first-child {
+  width: 28%;
+}
+.receipt-table th:last-child {
+  width: 30%;
+}
+.receipt-table th,
+.receipt-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.receipt-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.receipt-table tfoot .receipt-bazar-total td {
+  border-top: 1px solid #d7cebd;
+}
+.receipt-table tfoot .receipt-cost td {
+  padding-top: 24px;
+  background: none;
+}
+.receipt-table tfoot .receipt-deduction td {
+  background: none;
+  font-weight: 400;
+}
+.receipt-table tfoot .receipt-balance td {
+  border-top: 2px solid #35603a;
   padding-top: 14px;
   padding-bottom: 14px;
   font-size: 16px;
   font-weight: 600;
 }
-
-.receipt-summary {
-  width: 100%;
-  max-width: 440px;
-  margin: 24px 0 24px auto;
-}
-.receipt-summary h4 {
-  margin-top: 0;
+@media (max-width: 700px) {
+  .paper:not(.pdf) .receipt-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .paper:not(.pdf) .receipt-kpis > div {
+    padding: 10px;
+  }
+  .paper:not(.pdf) .receipt-kpis b {
+    font-size: 18px;
+  }
+  .paper:not(.pdf) .receipt-table th,
+  .paper:not(.pdf) .receipt-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+    font-size: 12px;
+  }
+  .paper:not(.pdf) .receipt-table .receipt-balance td {
+    font-size: 14px;
+  }
 }
