@@ -60,7 +60,45 @@ class CalendarAndBrandingTest extends TestSupport {
     }
 
     @Test
-    void retentionAtJan2027Purges2025Keeps2026() throws Exception {
+    void closedMonthCorrectionPersistsAndFutureWritesAreRejected() throws Exception {
+        long user = userId(MEMBER1);
+        String admin = bearer(token(ADMIN));
+        String member = bearer(token(MEMBER1));
+        var current = java.time.YearMonth.now(Views.DHAKA);
+        String past = current.minusMonths(2).toString();
+        String future = current.plusMonths(1).toString();
+        String reason = "Correct historical meal count";
+        String entry = ",\"day\":28,\"entries\":[{\"userId\":" + user + ",\"value\":3.25}]";
+        String historical = "{\"month\":\"" + past + "\"" + entry;
+        fixtureJdbc.update("delete from meal_entries where month_key=? and user_id=? and day_no=28", past, user);
+        try {
+            mvc.perform(put("/api/meals/day").header("Authorization", member)
+                            .contentType(MediaType.APPLICATION_JSON).content(historical + "}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(put("/api/meals/day").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON).content(historical + "}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put("/api/meals/day").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(historical + ",\"reason\":\"" + reason + "\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(1));
+            assertEquals(3.25, fixtureJdbc.queryForObject(
+                    "select meal_value from meal_entries where month_key=? and user_id=? and day_no=28",
+                    Double.class, past, user));
+            assertTrue(fixtureJdbc.queryForObject(
+                    "select count(*) from activity_logs where reason=?", Integer.class, reason) > 0);
+            mvc.perform(put("/api/meals/day").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"month\":\"" + future + "\"" + entry + ",\"reason\":\"" + reason + "\"}"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            fixtureJdbc.update("delete from meal_entries where month_key=? and user_id=? and day_no=28", past, user);
+            fixtureJdbc.update("delete from activity_logs where reason=?", reason);
+        }
+    }
+
+    @Test
+    void retentionAtJan2027Keeps2025And2026() throws Exception {
         long member1 = userId("member1@test.local");
         jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
                 + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2025-12", 20, 2.0);
@@ -68,9 +106,9 @@ class CalendarAndBrandingTest extends TestSupport {
                 + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 20, 2.0);
 
         var counts = retention.purge(fixed("2027-01-01"));
-        assertTrue(counts.get("meals") > 0, counts.toString());
-        assertEquals(0, jdbc.queryForObject(
-                "select count(*) from meal_entries where month_key < '2026-01'", Integer.class));
+        assertEquals(0, counts.get("meals"));
+        assertTrue(jdbc.queryForObject(
+                "select count(*) from meal_entries where month_key < '2026-01'", Integer.class) > 0);
         assertTrue(jdbc.queryForObject(
                 "select count(*) from meal_entries where month_key = '2026-01'", Integer.class) > 0);
     }

@@ -12,10 +12,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Role authorization, meal apply-all, overlap, activity-log visibility. Future month
  *  2027-03 is used for writes so the month lock never interferes. */
 class DomainRulesTest extends TestSupport {
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    java.time.Clock calendarClock;
+
+    private void openFixtureMonth(String month) {
+        var date = java.time.YearMonth.parse(month).atDay(15);
+        org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant())
+                .when(calendarClock).instant();
+    }
+
     @Autowired JdbcTemplate jdbc;
 
     @Test
     void memberCannotWriteBazarDatesButCanApplyMealsToAll() throws Exception {
+        openFixtureMonth("2027-03");
         String member = token("member1@test.local");
         long member1 = userId("member1@test.local");
         mvc.perform(post("/api/bazar-dates").header("Authorization", bearer(member))
@@ -82,6 +92,7 @@ class DomainRulesTest extends TestSupport {
 
     @Test
     void memberCannotSeeRoomOrSettlementActivityButSeesMeal() throws Exception {
+        openFixtureMonth("2027-03");
         String sup = token("admin@test.local");
         String member = token("member1@test.local");
         long member1 = userId("member1@test.local");

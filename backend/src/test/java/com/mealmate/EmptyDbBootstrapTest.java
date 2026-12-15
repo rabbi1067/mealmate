@@ -32,6 +32,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class EmptyDbBootstrapTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    java.time.Clock calendarClock;
+
+    private void openFixtureMonth(String month) {
+        var date = java.time.YearMonth.parse(month).atDay(15);
+        org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant())
+                .when(calendarClock).instant();
+    }
+
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired BootstrapAdminService bootstrap;
@@ -58,6 +67,7 @@ class EmptyDbBootstrapTest {
 
     @Test
     void emptyDbBootstrapZerosThenRealDataFlowsThrough() throws Exception {
+        openFixtureMonth("2027-10");
         JsonNode admin = login("admin@example.com", "AdminPass123");
         String sup = admin.get("accessToken").asText();
         assertEquals("super", admin.get("user").get("role").asText());

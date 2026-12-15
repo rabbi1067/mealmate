@@ -21,6 +21,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Each test uses its own users/month so order does not matter.
  */
 class ProductionRulesTest extends TestSupport {
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    java.time.Clock calendarClock;
+
+    private void openFixtureMonth(String month) {
+        var date = java.time.YearMonth.parse(month).atDay(15);
+        org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant())
+                .when(calendarClock).instant();
+    }
+
     @Autowired JdbcTemplate jdbc;
 
     private JsonNode createUser(String sup, String name, String email, String role) throws Exception {
@@ -44,6 +53,7 @@ class ProductionRulesTest extends TestSupport {
 
     @Test
     void mealSheetDefaultsOffForAllRolesAndOffUsersCannotReceiveMeals() throws Exception {
+        openFixtureMonth("2027-06");
         String sup = token("admin@test.local");
         String manager = token("manager@test.local");
         for (String role : new String[]{"member", "manager", "super"}) {
@@ -89,6 +99,7 @@ class ProductionRulesTest extends TestSupport {
 
     @Test
     void serverSideSettlementDashboardAnalyticsAfterMealAndBazar() throws Exception {
+        openFixtureMonth("2027-07");
         String sup = token("admin@test.local");
         long member = createUser(sup, "Calc Member", "calc-member@test.local", "member").get("id").asLong();
         mvc.perform(put("/api/users/" + member + "/meal-sheet").header("Authorization", bearer(sup))
@@ -146,6 +157,7 @@ class ProductionRulesTest extends TestSupport {
 
     @Test
     void mealAndBazarAddEditDeleteAllAuditedWithBeforeAfter() throws Exception {
+        openFixtureMonth("2027-08");
         String sup = token("admin@test.local");
         long member = createUser(sup, "Audit Trail User", "audit-user@test.local", "member").get("id").asLong();
         mvc.perform(put("/api/users/" + member + "/meal-sheet").header("Authorization", bearer(sup))
@@ -194,6 +206,7 @@ class ProductionRulesTest extends TestSupport {
 
     @Test
     void activityLogVisibilityMatrix() throws Exception {
+        openFixtureMonth("2027-09");
         String sup = token("admin@test.local");
         String manager = token("manager@test.local");
         String memberTok = token("member1@test.local");
@@ -266,6 +279,7 @@ class ProductionRulesTest extends TestSupport {
 
     @Test
     void slipsCrudAndSettingsBodiesAccepted() throws Exception {
+        openFixtureMonth("2027-11");
         String sup = token(ADMIN);
         String member = token(MEMBER1);
         long member1 = userId(MEMBER1);

@@ -362,7 +362,7 @@ export function registerEvents() {
                 'Image attached',
                 'Deleted',
               );
-              toast(t('saved'));
+              if (!S.modal?._pendingWrites?.length) toast(t('saved'));
             },
             t('delete'),
             1,

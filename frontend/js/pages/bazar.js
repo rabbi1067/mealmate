@@ -131,7 +131,7 @@ export function openBz(id, uid) {
         method: x ? 'PUT' : 'POST',
         body: { userId: ou, month: m, day: dd, amount: a, note: nt },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
@@ -181,7 +181,7 @@ export function openBig(id) {
         method: x ? 'PUT' : 'POST',
         body: { month: m, product: p, quantity: q, amount: a, day: dd },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();

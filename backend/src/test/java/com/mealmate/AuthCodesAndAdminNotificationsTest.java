@@ -15,6 +15,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Writes use 2027-09 so the month lock never interferes.
  */
 class AuthCodesAndAdminNotificationsTest extends TestSupport {
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    java.time.Clock calendarClock;
+
+    private void openFixtureMonth(String month) {
+        var date = java.time.YearMonth.parse(month).atDay(15);
+        org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant())
+                .when(calendarClock).instant();
+    }
+
 
     private long notifCount(String email, String type) {
         Long n = fixtureJdbc.queryForObject(
@@ -78,6 +87,7 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
 
     @Test
     void memberMealUpdateNotifiesAdminsOnce() throws Exception {
+        openFixtureMonth("2027-09");
         long member1 = userId(MEMBER1), member2 = userId(MEMBER2);
         long adminBefore = notifCount(ADMIN, "meal-update");
         long managerBefore = notifCount(MANAGER, "meal-update");
@@ -99,6 +109,7 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
 
     @Test
     void applyAllIsOneNotificationAndActorExcluded() throws Exception {
+        openFixtureMonth("2027-09");
         long adminBefore = notifCount(ADMIN, "meal-update");
         long managerBefore = notifCount(MANAGER, "meal-update");
         String admin = token(ADMIN);
@@ -114,6 +125,7 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
 
     @Test
     void bazarAddNotifiesAdminsActorExcluded() throws Exception {
+        openFixtureMonth("2027-09");
         long adminBefore = notifCount(ADMIN, "bazar-update");
         long managerBefore = notifCount(MANAGER, "bazar-update");
         String member = token(MEMBER2);

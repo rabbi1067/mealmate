@@ -120,7 +120,7 @@ export function openBdate(id) {
         body: { userId: uid, month: m, fromDay: from, toDay: to, note: nt },
       });
       /* bazar-duty reminders are created by the backend cron */
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
@@ -145,7 +145,7 @@ export function delBdate(id) {
       log('Bazar date delete', `${uf(x.u) ? uf(x.u).n : '—'} · ${x.m}`, null, bf, 'Deleted');
       if (x.u !== S.user)
         notify(x.u, 'info', 'nBDateD', 'nBDateM', { r: bdRange(x.m, x), w: cu().n }, 'bazar', x.m);
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
     t('delete'),
     1,
@@ -178,6 +178,6 @@ export function toggleBdMail() {
     o ? 'ON' : 'OFF',
     CFG.bazarMail ? 'ON' : 'OFF',
   );
-  toast(t('saved'));
+  if (!S.modal?._pendingWrites?.length) toast(t('saved'));
   draw();
 }

@@ -30,6 +30,7 @@ export function mok() {
     S.rsn = v.rs.trim();
   }
   const btn = g('mok');
+  m._pendingWrites = [];
   m._busy = true;
   setBtnLoading(btn, true, m.busy || t(m.danger ? 'delBusy' : 'saveBusy'));
   const fail = (e) => {
@@ -54,6 +55,9 @@ export function mok() {
     return;
   }
   S.rsn = '';
+  if (!e && m._pendingWrites.length) {
+    e = Promise.all(m._pendingWrites).then(() => { toast(t('saved')); });
+  }
   if (e && typeof e.then === 'function') {
     e.then(
       () => {

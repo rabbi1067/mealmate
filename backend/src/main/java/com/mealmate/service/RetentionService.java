@@ -14,9 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Data retention: keep 2 calendar years (current year + previous year, from the
- * Asia/Dhaka server clock). On Jan 1 the year that falls out of the window is
- * purged automatically. Users, settings and WiFi are kept.
+ * Retain financial records and audit history for historical corrections.
+ * Purge old notifications and expired authentication records using the Dhaka clock.
  */
 @Service
 public class RetentionService {
@@ -37,7 +36,7 @@ public class RetentionService {
         return purgeForYear(LocalDate.now(clock).getYear(), Instant.now(clock));
     }
 
-    /** Testable cutoff: deletes transactional rows with month/date before Jan 1 of (currentYear-1). */
+    /** Testable cutoff for notification cleanup. Financial history is retained. */
     @Transactional
     public Map<String, Integer> purgeForYear(int currentYear) {
         return purgeForYear(currentYear, Instant.now(clock));
@@ -48,16 +47,12 @@ public class RetentionService {
         Instant cutoffInstant = LocalDate.of(currentYear - 1, 1, 1)
                 .atStartOfDay(Views.DHAKA).toInstant();               // keep >= this instant
         Map<String, Integer> counts = new LinkedHashMap<>();
-        counts.put("meals", dao.update("delete from MealEntry e where e.month < ?1", cutoffMonth));
-        counts.put("bazar", dao.update("delete from BazarEntry e where e.month < ?1", cutoffMonth));
-        counts.put("boroBazar", dao.update("delete from BoroBazar e where e.month < ?1", cutoffMonth));
-        counts.put("bazarDates", dao.update("delete from BazarDate e where e.month < ?1", cutoffMonth));
-        counts.put("slips", dao.update("delete from Slip e where e.month < ?1", cutoffMonth));
-        counts.put("payments", dao.update("delete from Payment e where e.month < ?1", cutoffMonth));
-        counts.put("roomBills", dao.update("delete from RoomBill e where e.month < ?1", cutoffMonth));
-        counts.put("roomPayments", dao.update("delete from RoomPayment e where e.month < ?1", cutoffMonth));
+        // Keep financial history and its audit trail available for past-year corrections.
+        for (String key : new String[] {"meals", "bazar", "boroBazar", "bazarDates", "slips",
+                "payments", "roomBills", "roomPayments", "activityLogs"}) {
+            counts.put(key, 0);
+        }
         counts.put("notifications", dao.update("delete from Notification e where e.createdAt < ?1", cutoffInstant));
-        counts.put("activityLogs", dao.update("delete from ActivityLog e where e.createdAt < ?1", cutoffInstant));
         counts.put("expiredRefreshTokens", dao.update(
                 "delete from RefreshToken e where e.expiresAt < ?1 or e.revoked = true", now));
         counts.put("expiredPasswordResets", dao.update(

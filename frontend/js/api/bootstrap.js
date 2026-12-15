@@ -646,24 +646,42 @@ export function invalidateMonthSummary(month) {
   }
 }
 
-export function apiMutate(path, opts) {
+export function apiMutate(path, opts = {}) {
+  // Capture the reason before modal submission clears its temporary state.
+  const month = opts.body?.month || S.month;
+  const reason = S.rsn;
+  if (reason && /^\/api\/(meals|bazar|boro-bazar|bazar-dates|payments|room|slips)(\/|\?|$)/.test(path)) {
+    if (opts.method === 'DELETE') {
+      path += (path.includes('?') ? '&' : '?') + 'reason=' + encodeURIComponent(reason);
+    } else {
+      opts = { ...opts, body: { ...opts.body, reason } };
+    }
+  }
+  const modal = S.modal?._busy && S.modal.dm ? S.modal : null;
   _mutating++;
-  invalidateMonthSummary(S.month);
-  return (async () => {
+  invalidateMonthSummary(month);
+  const pending = (async () => {
+    let failure;
     try {
       await apiFetch(path, opts);
-      await refreshBootstrap(S.month, true);
     } catch (e) {
+      failure = e;
       toast(e.message || 'Error', 'err', true);
-      try {
-        await refreshBootstrap(S.month, true);
-      } catch (e2) {
-        S.apiErr = e2.message || e.message || 'Error';
-      }
+    }
+    try {
+      await refreshBootstrap(month, true, { apply: S.month === month });
+    } catch (e) {
+      if (!failure) toast(e.message || 'Error', 'err', true);
     } finally {
       _mutating = Math.max(0, _mutating - 1);
     }
     _pruneOtherMonths(S.month);
-    if (S.user) draw();
+    if (S.user && (!modal || S.modal !== modal)) draw();
+    if (failure && modal) {
+      failure._ui = failure.message;
+      throw failure;
+    }
   })();
+  if (modal) (modal._pendingWrites ||= []).push(pending);
+  return pending;
 }

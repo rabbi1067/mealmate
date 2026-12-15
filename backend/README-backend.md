@@ -116,13 +116,10 @@ All "now" logic uses one injectable `Clock` bean set to Asia/Dhaka
 (`config/ClockConfig`): current month, month-lock/grace, bazar reminders,
 retention cutoff, and dashboard/analytics/settlement/bootstrap defaults when
 `?month=` is omitted. Nothing hardcodes a month or year — on Jan 1 the new
-year applies everywhere and retention purges the year leaving the 2-year
-window. Tests simulate rollover with a fixed Clock (Jan 2027).
+year applies everywhere. Tests simulate rollover with a fixed Clock (Jan 2027).
 
 ## Jobs (Asia/Dhaka)
 
 - **09:00 bazar reminder** — duties starting tomorrow: in-app notification always (deduped by
   unique key), email only if the super-admin toggle is ON (also deduped). Mail failures are logged.
-- **03:30 retention** — keeps 2 calendar years (current + previous, from the server clock):
-  deletes transactional data (meals, bazar, boro, payments, room, slips, bazar dates,
-  notifications, activity logs) older than Jan 1 of last year. Users/settings/WiFi are kept.
+- **03:30 retention** — removes old notifications and expired authentication records. Financial history and audit logs are retained.

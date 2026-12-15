@@ -90,9 +90,7 @@ mealmate/
   are hidden from Members.
 - **Auth** — JWT access + refresh tokens, BCrypt password hashing, login rate
   limiting, fast login.
-- **Data retention** — only the current and previous calendar year are kept;
-  entering a new year automatically purges older transactional data
-  (see [Data retention](#data-retention-policy)).
+- **Data retention** — the database retains financial history and its audit trail.
 - **Bilingual UI** — English and বাংলা.
 
 ---
@@ -306,19 +304,9 @@ in Settings); the in-app bell notification always works without email.
 
 ## Data retention policy
 
-MealMate keeps **2 calendar years** of transactional data: the current year and
-the previous year (e.g. throughout 2026, data from 2025 + 2026 is kept).
-
-- A scheduled purge job runs in the backend (timezone `Asia/Dhaka`). When the
-  calendar enters a new year — e.g. **2027** — transactional records older than
-  the window (2025 and earlier) are **automatically deleted from the database**:
-  meals, bazar entries, bazar-date ranges, payments, room bills, notifications
-  and activity logs for those years.
-- User accounts, roles and settings are **not** deleted — only dated
-  transactional history.
-- This bounds database size on free tiers and keeps settlement queries fast.
-  **Export anything you need for records before year-end**; purged data is not
-  recoverable.
+The database retains financial records and their audit trail for historical
+corrections. The scheduled job removes notifications older than January 1 of
+the previous year and expired authentication records.
 
 ## Security notes
 
@@ -432,8 +420,7 @@ and no seeded data anywhere in the shipped code.
 
 Month/year follow the real calendar automatically (Asia/Dhaka) on frontend
 and backend — no hardcoded month. In January 2027 the app shows Jan 2027
-everywhere; month options cover the current + previous year (2-year
-retention), and older transactional data is purged automatically.
+everywhere; month options cover the supported calendar from 2000 through the current month.
 
 ## Logo
 

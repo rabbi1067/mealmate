@@ -10,7 +10,7 @@ import { draw } from '../core/render.js';
 import { dim, esc, g } from '../core/utils.js';
 import { log, rl } from '../domain/activity.js';
 import { balStatus, calc } from '../domain/calc.js';
-import { lockBanner, locked } from '../domain/month-state.js';
+import { lockBanner, locked, needR } from '../domain/month-state.js';
 import { notify } from '../domain/notifications.js';
 import { bn, t } from '../i18n/i18n.js';
 import { MEALS, S, cu, isAdm, roster } from '../state/store.js';
@@ -43,7 +43,7 @@ export function refreshMeals() {
   }
 }
 
-export function openDay(d, fu) {
+export function openDay(d, fu, value) {
   const m = S.month,
     c = calc(m);
   if (locked(m)) return toast(t('closedmsg'));
@@ -55,7 +55,7 @@ export function openDay(d, fu) {
     grid: true,
     wide: true,
     qf: true,
-    f: c.rows.map((r) => ({ k: 'u' + r.u.id, l: r.u.n, t: 'number', v: r.ml[d] || 0, s: '.25' })),
+    f: c.rows.map((r) => ({ k: 'u' + r.u.id, l: r.u.n, t: 'number', v: r.u.id === fu && value !== undefined ? value : r.ml[d] || 0, s: '.25' })),
     fn: (v) => {
       const ch = [];
       for (const r of c.rows) {
@@ -90,10 +90,10 @@ export function openDay(d, fu) {
         body: {
           month: m,
           day: d + 1,
-          entries: c.rows.map((r) => ({ userId: r.u.id, value: parseFloat(v['u' + r.u.id]) })),
+          entries: ch.map(([u, , value]) => ({ userId: u.id, value })),
         },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
@@ -161,6 +161,7 @@ export function stepMeal(uid, dir) {
   else
     next = idx > 0 ? _msSteps[idx - 1] : Math.max(0, +(old - 0.5).toFixed(2));
   if (next === old) return;
+  if (needR(m)) return openDay(d, uid, next);
   a[d] = next;
   patchMealCache(m, uid, d, next);
   const lv = g('lv');
@@ -334,7 +335,7 @@ export function openRange(uid0) {
             all: v.who === 'all',
           },
         });
-      if (ch) toast(t('saved'));
+      if (ch) if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();

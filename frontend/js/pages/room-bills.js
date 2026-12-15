@@ -37,7 +37,7 @@ export function openRoomPaid(uid) {
         method: 'PUT',
         body: { month: m, userId: uid, amount: x },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
@@ -175,7 +175,7 @@ export function openBill(id, type) {
           note,
         },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();

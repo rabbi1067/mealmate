@@ -57,6 +57,8 @@ public class SettingsService {
         return "closed";
     }
     public void assertMonthWritable(String month, String reason) {
+        if (Views.parseMonth(month).isAfter(YearMonth.now(clock)))
+            throw ApiException.bad("Future months cannot be edited.");
         if (!"closed".equals(monthState(month))) return;
         AuthPrincipal p = AuthPrincipal.current();
         if (p == null || p.isMember())

@@ -23,7 +23,7 @@ class RetentionAndWifiTest extends TestSupport {
     }
 
     @Test
-    void retention2027Purges2025Keeps2026() throws Exception {
+    void retention2027Keeps2025And2026() throws Exception {
         long member1 = userId("member1@test.local");
         // fixtures already have 2025-06 + 2026-11 data; add explicit markers
         jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
@@ -32,13 +32,13 @@ class RetentionAndWifiTest extends TestSupport {
                 + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 15, 2.0);
 
         var counts = retention.purgeForYear(2027);
-        assertTrue(counts.get("meals") > 0, "expected some 2025 meals purged: " + counts);
+        assertEquals(0, counts.get("meals"));
 
         Integer old = jdbc.queryForObject(
                 "select count(*) from meal_entries where month_key < '2026-01'", Integer.class);
         Integer kept = jdbc.queryForObject(
                 "select count(*) from meal_entries where month_key >= '2026-01'", Integer.class);
-        assertEquals(0, old);
+        assertTrue(old > 0, "2025 meals must be kept");
         assertTrue(kept > 0, "2026 meals must be kept");
         // users and wifi survive retention
         assertTrue(jdbc.queryForObject("select count(*) from app_users", Integer.class) >= 6);

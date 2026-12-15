@@ -73,7 +73,7 @@ export function openPays(uid) {
         method: 'POST',
         body: { month: m, userId: uid, amount: a, note: nt },
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
@@ -118,8 +118,8 @@ export function openPayEdit(id) {
         method: 'PUT',
         body: { month: m, userId: p.u, amount: a, note: nt },
       });
-      toast(t('saved'));
-      setTimeout(() => openPays(p.u), 0);
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      Promise.all(S.modal?._pendingWrites || []).then(() => openPays(p.u), () => {});
     },
   };
   draw();
@@ -141,8 +141,8 @@ export function payDel(id) {
       if (p.u !== S.user)
         notify(p.u, 'info', 'nPaid', 'nPaidM', { b: p.amt, a: 0, w: cu().n }, 'meals', p.m);
       apiMutate('/api/payments/' + p.id, { method: 'DELETE' });
-      toast(t('saved'));
-      setTimeout(() => openPays(p.u), 0);
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      Promise.all(S.modal?._pendingWrites || []).then(() => openPays(p.u), () => {});
     },
     t('delete'),
     1,

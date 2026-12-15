@@ -80,7 +80,7 @@ export function openSlip(id) {
           x ? {} : { imageData: S.modal.img },
         ),
       });
-      toast(t('saved'));
+      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
   };
   draw();
