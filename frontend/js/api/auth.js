@@ -1,6 +1,6 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
-import { clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
+import { applyLoginBootstrap, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
 import { apiFetch, clearTokens, getRefreshToken, hasSession, revokeRefresh, sessionVersion, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
@@ -20,7 +20,7 @@ const openReset = () => {
 export async function apiLogin(e, p) {
   let session = sessionVersion();
   try {
-    const d = await apiFetch('/api/auth/login', {
+    const d = await apiFetch('/api/auth/login?bootstrap=1&month=' + encodeURIComponent(CUR), {
       method: 'POST',
       body: { email: e, password: p },
     });
@@ -31,9 +31,10 @@ export async function apiLogin(e, p) {
     S.page = 'dash';
     setMonth(CUR);
     S.note = '';
-    S.restoring = true;
-    draw();
-    await refreshBootstrap(S.month, true);
+    if (!applyLoginBootstrap(S.month, d.bootstrap)) {
+      // Compatibility with an older API. Keep the sign-in form and its busy state.
+      await refreshBootstrap(S.month, true);
+    }
     if (session !== sessionVersion()) return;
     S.restoring = false;
     toast(t('loginOk'), 'ok', true);

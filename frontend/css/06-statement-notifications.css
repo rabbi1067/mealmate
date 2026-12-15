@@ -622,3 +622,32 @@
 .mars-table tfoot td {
   border-top: 2px solid #35603a;
 }
+
+.npl button.ni {
+  background: transparent;
+  width: 100%;
+  border-inline: 0;
+  border-top: 0;
+  font: inherit;
+  text-align: start;
+  color: var(--tx);
+}
+.npl button.ni:hover,
+.npl button.ni:focus-visible,
+.npl button.ni.un {
+  background: var(--g);
+}
+.tt .tmsg {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.tstk {
+  top: max(16px, env(safe-area-inset-top));
+}
+
+.npl .ni .gr > span {
+  display: block;
+  overflow-wrap: anywhere;
+}

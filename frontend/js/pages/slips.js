@@ -52,6 +52,7 @@ export function openSlip(id) {
       if (ti.length > 60 || /[<>]/.test(ti)) return t('badch');
       if (!x && !S.modal.img) return t('slipneed');
       if (!rl()) return t('rl');
+      let created;
       if (x) {
         const bf = x.title || '—';
         x.title = ti;
@@ -64,7 +65,8 @@ export function openSlip(id) {
           `Title: ${ti || '—'}`,
         );
       } else {
-        SLIPS.push({ id: ++ids.slip, m, u: S.user, title: ti, img: S.modal.img, ts: Date.now() });
+        created = { id: ++ids.slip, m, u: S.user, title: ti, img: S.modal.img, ts: Date.now() };
+        SLIPS.push(created);
         log(
           'Slip upload',
           `${ti || 'Untitled'} · ${uname(S.user)} · ${fd(m, TODAY)}`,
@@ -75,6 +77,7 @@ export function openSlip(id) {
       }
       apiMutate(x ? '/api/slips/' + x.id : '/api/slips', {
         method: x ? 'PUT' : 'POST',
+        created,
         body: Object.assign(
           { month: m, userId: x ? x.u : S.user, day: TODAY, title: ti },
           x ? {} : { imageData: S.modal.img },

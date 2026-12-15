@@ -123,3 +123,13 @@ year applies everywhere. Tests simulate rollover with a fixed Clock (Jan 2027).
 - **09:00 bazar reminder** — duties starting tomorrow: in-app notification always (deduped by
   unique key), email only if the super-admin toggle is ON (also deduped). Mail failures are logged.
 - **03:30 retention** — removes old notifications and expired authentication records. Financial history and audit logs are retained.
+
+
+### Statement email on Render Free
+
+Set `RESEND_API_KEY` to a sending key and `MAIL_FROM` to a sender on a domain
+verified in Resend (for example, `MealMate <statements@your-domain.example>`).
+Set both secrets in the Render service. HTTPS is selected when either value is
+present, and both are required to send. SMTP remains available when both are
+empty and the host permits it. The statement action queues each selected member
+separately. The requester's bell reports provider acceptance or failure.

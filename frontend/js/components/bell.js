@@ -16,7 +16,7 @@ export function bellH() {
             ? L.slice(0, 30)
                 .map(
                   (n) =>
-                    `<div class="ni ${n.read ? '' : 'un'}" data-a="nopen" data-id="${n.id}"><span class="ndot ${n.type}">${NICO[n.type]}</span><div class="gr"><div class="nt">${esc(t(n.tk))}</div><div class="nm2">${esc(nTxt(n))}</div><div class="mu sm">${fmtT(n.ts)}</div></div>${n.read ? '' : '<i class="udot"></i>'}</div>`,
+                    `<button type="button" class="ni ${n.read ? '' : 'un'}" data-a="nopen" data-id="${n.id}"><span class="ndot ${n.type}">${NICO[n.type]}</span><span class="gr"><span class="nt">${esc(t(n.tk))}</span><span class="nm2">${esc(nTxt(n))}</span><span class="mu sm">${fmtT(n.ts)}</span></span>${n.read ? '' : '<i class="udot"></i>'}</button>`,
                 )
                 .join('')
             : `<div class="es">${t('nnone')}</div>`

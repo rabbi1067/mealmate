@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Health, notifications, activity logs, settings, bootstrap, settlement, dashboard. */
@@ -24,6 +25,7 @@ public class MiscController extends Base {
     private final MealController meals;
     private final BazarDateService bazarDates;
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
+    private final String bootInstance = UUID.randomUUID().toString();
     private volatile long bootCacheVer = -1;
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
@@ -157,8 +159,13 @@ public class MiscController extends Base {
      */
     @GetMapping("/bootstrap")
     @Transactional(readOnly = true)
-    public Map<String, Object> bootstrap(@RequestParam(required = false) String month) {
-        return bootstrapFor(me(), month);
+    public Map<String, Object> bootstrap(@RequestParam(required = false) String month,
+                                         @RequestParam(required = false) String revision) {
+        AuthPrincipal actor = me();
+        String m = monthOrCurrent(month);
+        if (revision != null && revision.equals(bootstrapRevision(actor, m, dao.version())))
+            return Views.map("unchanged", true, "revision", revision);
+        return bootstrapFor(actor, m);
     }
 
     @Transactional(readOnly = true)
@@ -169,7 +176,7 @@ public class MiscController extends Base {
             bootCache.clear();
             bootCacheVer = ver;
         }
-        String cacheKey = m + ":" + me.id() + ":" + ver;
+        String cacheKey = bootstrapRevision(me, m, ver);
         Map<String, Object> cached = bootCache.get(cacheKey);
         if (cached != null) return cached;
         List<AppUser> allUsers = dao.all(AppUser.class);
@@ -204,6 +211,7 @@ public class MiscController extends Base {
 
         Map<String, Object> out = Views.map(
                 "month", m,
+                "revision", cacheKey,
                 "monthState", settings.monthState(m),
                 "currentUser", Views.user(current),
                 "users", users.stream().map(Views::user).toList(),
@@ -224,4 +232,9 @@ public class MiscController extends Base {
         if (dao.version() == ver) bootCache.put(cacheKey, out);
         return out;
     }
+    private String bootstrapRevision(AuthPrincipal actor, String month, long version) {
+        return bootInstance + ":" + actor.id() + ":" + actor.role() + ":" + month
+                + ":" + version + ":" + (clock.millis() / 15_000);
+    }
+
 }

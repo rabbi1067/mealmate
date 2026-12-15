@@ -20,6 +20,7 @@ export function openRoomPaid(uid) {
     old = (RM.paid[m] || {})[uid] || 0;
   if (!u) return;
   S.modal = {
+    dm: 1,
     title: `${t('setpaid')} · ${u.n}`,
     msg: t('rpaidh'),
     f: [{ k: 'v', l: t('amount'), t: 'number', v: old }],
@@ -68,6 +69,7 @@ export function openBill(id, type) {
     spl = x ? x.split : 'custom',
     sel = x ? rpart(x) : mem.map((u) => u.id);
   S.modal = {
+    dm: 1,
     title: x ? t('edit') : t('radd'),
     wide: true,
     grid: true,
@@ -150,6 +152,7 @@ export function openBill(id, type) {
       if (!rl()) return t('rl');
       const auto = spl === 'equal' && m === CUR && v.auto === '1' && pids.length === mem.length,
         rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids: pids, cu, auto, note };
+      let created;
       if (x) {
         const bf = rdesc(x);
         Object.assign(x, rec, { ut: Date.now(), u: S.user });
@@ -157,12 +160,14 @@ export function openBill(id, type) {
         notifyRoom(x);
       } else {
         const n = Object.assign({ id: ++ids.room, m, ts: Date.now(), u: S.user }, rec);
+        created = n;
         RM.items.push(n);
         log('Room bill add', `${rname(n)} · ${mlabelEn(m)}`, null, '—', rdesc(n));
         notifyRoom(n);
       }
       apiMutate(x ? '/api/room/bills/' + x.id : '/api/room/bills', {
         method: x ? 'PUT' : 'POST',
+        created,
         body: {
           month: m,
           type,

@@ -99,6 +99,7 @@ export function openBdate(id) {
           .replace('{n}', uf(ov.u) ? uf(ov.u).n : '—')
           .replace('{r}', bdRange(m, ov));
       if (!rl()) return t('rl');
+      let created;
       if (x) {
         const bf = bdLabel(x),
           ou = x.u;
@@ -109,14 +110,15 @@ export function openBdate(id) {
         if (ou !== uid && ou !== S.user)
           notify(ou, 'info', 'nBDateD', 'nBDateM', { r: bf, w: cu().n }, 'bazar', m);
       } else {
-        const nx = { id: ++ids.bdate, u: uid, m, from, to, note: nt, ts: Date.now() };
-        BDATE.push(nx);
-        log('Bazar date add', `${uf(uid).n} · ${m}`, null, '—', bdLabel(nx));
+        created = { id: ++ids.bdate, u: uid, m, from, to, note: nt, ts: Date.now() };
+        BDATE.push(created);
+        log('Bazar date add', `${uf(uid).n} · ${m}`, null, '—', bdLabel(created));
         if (uid !== S.user)
-          notify(uid, 'info', 'nBDate', 'nBDateM', { r: bdRange(m, nx), w: cu().n }, 'bazar', m);
+          notify(uid, 'info', 'nBDate', 'nBDateM', { r: bdRange(m, created), w: cu().n }, 'bazar', m);
       }
       apiMutate(x ? '/api/bazar-dates/' + x.id : '/api/bazar-dates', {
         method: x ? 'PUT' : 'POST',
+        created,
         body: { userId: uid, month: m, fromDay: from, toDay: to, note: nt },
       });
       /* bazar-duty reminders are created by the backend cron */

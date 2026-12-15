@@ -42,12 +42,14 @@ public class MailService {
     private final String from; // always MAIL_USERNAME — the one mailbox that sends everything
     private final String password;
     private final String logoUrl;
+    private final HttpsMailTransport https;
 
     public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
                        String host, String username, String logoUrl) {
         this.sender = sender; this.audit = audit; this.host = host;
         this.from = username == null ? "" : username.trim();
         this.password = null;
+        this.https = null;
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
@@ -56,14 +58,16 @@ public class MailService {
                        @Value("${spring.mail.host:}") String host,
                        @Value("${spring.mail.username:}") String username,
                        @Value("${spring.mail.password:}") String password,
-                       @Value("${mealmate.mail-logo-url:}") String logoUrl) {
+                       @Value("${mealmate.mail-logo-url:}") String logoUrl, HttpsMailTransport https) {
         this.sender = sender; this.audit = audit; this.host = host;
         this.from = username == null ? "" : username.trim();
+        this.https = https;
         this.password = password == null ? "" : password.trim();
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
     public boolean configured() {
+        if (https != null && https.enabled()) return https.configured();
         return host != null && !host.isBlank()
                 && !from.isBlank()
                 && (password == null || !password.isBlank())
@@ -90,7 +94,7 @@ public class MailService {
     public void sendAccountApprovedAsync(String name, String email, String signInUrl,
                                          Long actorId, String actorName, String actorRole) {
         String outcome;
-        if (!configured() || from.isBlank()) {
+        if (!configured()) {
             log.info("Mail not configured; skipping approval email for {}", name);
             outcome = "Skipped (mail not configured)";
         } else {
@@ -119,19 +123,11 @@ public class MailService {
     public void sendStatementAsync(String name, String email, String subject, String heading,
                                    String body, String signInUrl, String module, String month,
                                    Long actorId, String actorName, String actorRole) {
-        String outcome;
-        if (!configured() || from.isBlank()) {
-            log.info("Mail not configured; skipping statement email for {}", name);
-            outcome = "Skipped (mail not configured)";
-        } else {
-            outcome = sendStatement(name, email, subject, heading, body, signInUrl)
-                    ? "Statement email sent" : "Statement email failed";
-        }
+        boolean accepted = sendStatement(name, email, subject, heading, body, signInUrl);
         try {
-            audit.logAsActor(actorId, actorName, actorRole,
-                    "Statement email", module, name + " · " + month, "—", outcome);
+            audit.statementMailOutcome(actorId, actorName, actorRole, module, name, month, accepted);
         } catch (Exception e) {
-            log.error("Could not audit statement email outcome: {}", e.getMessage());
+            log.error("Could not record statement email outcome: {}", e.getClass().getSimpleName());
         }
     }
 
@@ -306,8 +302,9 @@ public class MailService {
     }
 
     private boolean send(String to, String subject, String text, String html) {
-        if (!configured()) { log.info("Mail not configured; skipping email to {}", to); return false; }
+        if (!configured()) { log.info("Mail not configured; email skipped"); return false; }
         try {
+            if (https != null && https.enabled()) return https.send(to, subject, text, html);
             MimeMessage msg = sender.getObject().createMimeMessage();
             msg.setHeader("X-Entity-Ref-ID", java.util.UUID.randomUUID().toString());
             MimeMessageHelper h = new MimeMessageHelper(msg, true, "UTF-8");
@@ -319,7 +316,7 @@ public class MailService {
             sender.getObject().send(msg);
             return true;
         } catch (Exception e) {
-            log.error("Failed to send email to {}: {}", to, e.getMessage());
+            log.error("Email transport failed: {}", e.getClass().getSimpleName());
             return false;
         }
     }

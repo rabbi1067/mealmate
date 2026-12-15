@@ -523,3 +523,19 @@
     padding: 22px;
   }
 }
+
+.auth-tools {
+  position: absolute;
+  top: clamp(12px, 3vw, 32px);
+  right: clamp(16px, 4vw, 48px);
+  display: flex;
+  gap: 8px;
+}
+.auth:has(.auth-tools) {
+  margin-top: max(92px, 11vh);
+}
+@media (max-width: 600px) {
+  .auth:has(.auth-tools) {
+    margin-top: 76px;
+  }
+}

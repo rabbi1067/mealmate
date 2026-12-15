@@ -54,7 +54,8 @@ export function openPays(uid) {
       if (/[<>]/.test(nt) || nt.length > 60) return t('badch');
       if (!rl()) return t('rl');
       const old = (PAID[m] || {})[uid] || 0;
-      PAYS.push({ id: ++ids.pay, m, u: uid, amt: a, note: nt, ts: Date.now(), by: me.id });
+      const created = { id: ++ids.pay, m, u: uid, amt: a, note: nt, ts: Date.now(), by: me.id };
+      PAYS.push(created);
       syncPaid(m, uid);
       log(
         'Payment add',
@@ -71,6 +72,7 @@ export function openPays(uid) {
         notify(uid, 'info', 'nPaid', 'nPaidM', { b: old, a: old + a, w: me.n }, 'meals', m);
       apiMutate('/api/payments', {
         method: 'POST',
+        created,
         body: { month: m, userId: uid, amount: a, note: nt },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));

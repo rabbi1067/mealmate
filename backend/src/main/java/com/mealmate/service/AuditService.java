@@ -2,6 +2,7 @@ package com.mealmate.service;
 
 import com.mealmate.domain.ActivityLog;
 import com.mealmate.domain.AppUser;
+import com.mealmate.domain.Notification;
 import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.security.RateLimitFilter;
@@ -88,6 +89,21 @@ public class AuditService {
         e.afterText = after == null ? "—" : after;
         e.month = Views.currentMonth(clock);
         dao.save(e);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void statementMailOutcome(Long actorId, String actorName, String actorRole,
+                                     String module, String recipientName, String month, boolean accepted) {
+        String title = accepted ? "Statement email accepted by provider" : "Statement email failed";
+        logAsActor(actorId, actorName, actorRole, "Statement email",
+                "mars".equals(module) ? "room" : module, recipientName + " · " + month, "—", title);
+        Notification notice = new Notification();
+        notice.userId = actorId;
+        notice.type = accepted ? "success" : "error";
+        notice.title = accepted ? "statementMailAccepted" : "statementMailFailed";
+        notice.body = recipientName + " · " + month;
+        notice.link = "log@" + month;
+        dao.save(notice);
     }
 
     private static final Set<String> MANAGER_MODULES = Set.of("meal", "bazar", "payment", "room", "settlement", "wifi", "user");

@@ -20,7 +20,7 @@ export function loginV() {
   const reg = S.am === 'reg',
     eye = (id) =>
       `<button type="button" class="eye" data-a="eye" data-t="${id}" aria-label="Show password">${ic('eye')}</button>`;
-  return `<div class="auth"><div class="hr" style="justify-content:flex-end;margin-bottom:4px">${tools()}</div><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div>
+  return `<div class="auth"><div class="auth-tools">${tools()}</div><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div>
 ${
   S.apiErr
     ? `<div class="card apierr" role="alert" style="margin-bottom:16px"><h3>${t('loadfail')}</h3><p>${esc(S.apiErr)}</p><button type="button" class="btn" data-a="apiretry">${t('retry')}</button></div>`

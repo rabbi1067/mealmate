@@ -120,6 +120,7 @@ export function openBz(id, uid) {
       if (!(a >= 1 && a <= 1e5)) return t('badamt');
       if (nt.length > 60 || /[<>]/.test(nt)) return t('badch');
       if (!rl()) return t('rl');
+      let created;
       if (x) {
         const bf = sm(x.d, x.a, x.note);
         Object.assign(x, { u: ou, d: dd, a, note: nt, ut: Date.now() });
@@ -127,11 +128,13 @@ export function openBz(id, uid) {
         if (x.u !== S.user)
           notify(x.u, 'info', 'nBaz', 'nBazEM', { d: [m, dd], a, w: cu().n }, 'bazar', m);
       } else {
-        BZ.push({ id: ++ids.uid, u: ou, m, d: dd, a, note: nt, ts: Date.now() });
+        created = { id: ++ids.uid, u: ou, m, d: dd, a, note: nt, ts: Date.now() };
+        BZ.push(created);
         log('Bazar add', `${uname(ou)} · ${fd(m, dd)}`, null, '—', sm(dd, a, nt));
       }
       apiMutate(x ? '/api/bazar/' + x.id : '/api/bazar', {
         method: x ? 'PUT' : 'POST',
+        created,
         body: { userId: ou, month: m, day: dd, amount: a, note: nt },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));
@@ -177,16 +180,19 @@ export function openBig(id) {
       if (p.length < 2 || p.length > 120 || /[<>]/.test(p)) return t('badch');
       if (!(a >= 1 && a <= 1e6) || !isFinite(q) || q < 0 || q > 1000) return t('badamt');
       if (!rl()) return t('rl');
+      let created;
       if (x) {
         const bf = sm(x.d, x.p, x.q, x.a);
         Object.assign(x, { d: dd, p, q, a, ut: Date.now() });
         log('Boro Bazar edit', `${p} · ${fd(m, dd)}`, null, bf, sm(dd, p, q, a));
       } else {
-        BIG.push({ id: ++ids.uid, m, p, q, a, d: dd, ts: Date.now() });
+        created = { id: ++ids.uid, m, p, q, a, d: dd, ts: Date.now() };
+        BIG.push(created);
         log('Boro Bazar add', `${p} · ${fd(m, dd)}`, null, '—', sm(dd, p, q, a));
       }
       apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
         method: x ? 'PUT' : 'POST',
+        created,
         body: { month: m, product: p, quantity: q, amount: a, day: dd },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));

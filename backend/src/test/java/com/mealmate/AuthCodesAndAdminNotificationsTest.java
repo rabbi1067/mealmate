@@ -22,6 +22,8 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
         var date = java.time.YearMonth.parse(month).atDay(15);
         org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant())
                 .when(calendarClock).instant();
+        org.mockito.Mockito.doReturn(date.atStartOfDay(com.mealmate.service.Views.DHAKA).toInstant().toEpochMilli())
+                .when(calendarClock).millis();
     }
 
 
@@ -38,6 +40,41 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
                         .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
                 .andExpect(status().is(status))
                 .andExpect(jsonPath("$.error.code").value(code));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    com.mealmate.service.AuditService audit;
+
+    @Test
+    void bootstrapRevisionAndDeliveryNoticeAreScopedToTheSignedInUser() throws Exception {
+        openFixtureMonth("2027-09");
+        String admin = bearer(token(ADMIN));
+        String member = bearer(token(MEMBER1));
+        var first = mvc.perform(get("/api/bootstrap").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String revision = json.readTree(first.getContentAsString()).get("revision").asText();
+        mvc.perform(get("/api/bootstrap").param("revision", revision).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").value(true));
+        mvc.perform(get("/api/bootstrap").param("revision", revision).header("Authorization", member))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").doesNotExist());
+
+        long actorId = userId(ADMIN);
+        audit.statementMailOutcome(actorId, "Admin One", "super", "settlement", "Member One", "2027-09", false);
+        try {
+            var latest = mvc.perform(get("/api/bootstrap").param("revision", revision).header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.unchanged").doesNotExist())
+                    .andExpect(jsonPath("$.notifications[0].title").value("statementMailFailed"))
+                    .andReturn().getResponse();
+            long id = json.readTree(latest.getContentAsString()).at("/notifications/0/id").asLong();
+            mvc.perform(post("/api/notifications/" + id + "/read").header("Authorization", member))
+                    .andExpect(status().isNotFound());
+            mvc.perform(post("/api/notifications/" + id + "/read").header("Authorization", admin))
+                    .andExpect(status().isOk());
+            assertEquals(1, fixtureJdbc.queryForObject(
+                    "select count(*) from notifications where id=? and read_at is not null", Integer.class, id));
+        } finally {
+            fixtureJdbc.update("delete from notifications where user_id=? and title='statementMailFailed'", actorId);
+        }
     }
 
     @Test

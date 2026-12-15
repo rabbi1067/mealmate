@@ -8,6 +8,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Small generic JPA helper; avoids a repository interface per entity. Callers own transactions. */
 @Repository
@@ -23,8 +25,22 @@ public class Dao {
 
     public long version() { return version.get(); }
 
-    public <T> T save(T entity) {
+    private void invalidateOnCommit() {
+        // Invalidate both for reads in this transaction and again after its writes become visible.
         version.incrementAndGet();
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.getSynchronizations().stream().noneMatch(BootstrapInvalidation.class::isInstance)) {
+            TransactionSynchronizationManager.registerSynchronization(new BootstrapInvalidation());
+        }
+    }
+
+    private class BootstrapInvalidation implements TransactionSynchronization {
+        @Override
+        public void afterCommit() { version.incrementAndGet(); }
+    }
+
+    public <T> T save(T entity) {
+        invalidateOnCommit();
         Object id;
         try { id = entity.getClass().getField("id").get(entity); }
         catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
@@ -66,14 +82,14 @@ public class Dao {
     }
 
     public int update(String jpql, Object... params) {
-        version.incrementAndGet();
+        invalidateOnCommit();
         var q = em.createQuery(jpql);
         for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
         return q.executeUpdate();
     }
 
     public void delete(Object entity) {
-        version.incrementAndGet();
+        invalidateOnCommit();
         em.remove(em.contains(entity) ? entity : em.merge(entity));
     }
     public void flush() { em.flush(); }

@@ -328,6 +328,7 @@ export function applyBootstrap(d) {
         }
         return {
           id: n.id,
+          server: true,
           uid: S.user,
           type: ty,
           tk: ttl,
@@ -430,11 +431,14 @@ export function clearSnapshots() {
     } catch (e) {}
   }
 }
-function _pruneOtherMonths(keep) {
-  [..._bootCache.keys()].forEach((k) => {
-    if (k !== keep) _bootCache.delete(k);
-  });
+export function applyLoginBootstrap(month, data) {
+  if (!_obj(data?.currentUser)) return false;
+  _bootCache.set(month, { d: data, t: Date.now() });
+  applyBootstrap(data);
+  S.apiErr = '';
+  return true;
 }
+
 export function suppressNotifications(ids) {
   ids.forEach((id) => _clearedNotes.add(id));
 }
@@ -461,12 +465,13 @@ export function refreshBootstrap(month, force, opts = {}) {
     } catch (e) {
       /* Drop any stale entry so Retry/navigation really refetches
          instead of re-applying old data and hiding the error. */
-      if (session !== sessionVersion()) throw e;
+      if (session !== sessionVersion() || (opts.accept && !opts.accept())) throw e;
       _bootCache.delete(m);
-      if (S.month === m && opts.apply !== false) S.apiErr = e.message || 'Error';
+      if (S.month === m && opts.apply !== false && !opts.silent) S.apiErr = e.message || 'Error';
       throw e;
     }
     if (session !== sessionVersion()) throw new Error('Session changed.');
+    if (opts.accept && !opts.accept()) return d;
     _bootCache.set(m, { d, t: Date.now() });
     if (opts.apply !== false && S.month === m) {
       applyBootstrap(d);
@@ -521,13 +526,19 @@ export async function syncIfChanged(month) {
   _syncBusy = true;
   try {
     const prev = _bootCache.get(m);
-    const prevStr = prev ? JSON.stringify(prev.d) : '';
-    const d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m));
+    const revision = prev?.d.revision;
+    const query = new URLSearchParams({ month: m });
+    if (revision) query.set('revision', revision);
+    const d = await apiFetch('/api/bootstrap?' + query);
     if (seq !== _mutSeq || _mutating > 0) return false;
-    if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
-    const nextStr = JSON.stringify(d);
-    if (nextStr === prevStr) {
+    if (d?.unchanged === true) {
       if (prev) prev.t = Date.now();
+      return false;
+    }
+    if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
+    if (prev && JSON.stringify({ ...d, revision: undefined }) === JSON.stringify({ ...prev.d, revision: undefined })) {
+      prev.d.revision = d.revision;
+      prev.t = Date.now();
       return false;
     }
     _bootCache.set(m, { d, t: Date.now() });
@@ -624,28 +635,41 @@ export function apiMutate(path, opts = {}) {
   _mutating++;
   invalidateMonthSummary(month);
   const pending = (async () => {
-    let failure;
     try {
-      await apiFetch(path, opts);
-    } catch (e) {
-      failure = e;
-      if (session === sessionVersion()) toast(e.message || 'Error', 'err', true);
-    }
-    try {
+      const result = await apiFetch(path, opts);
       if (session !== sessionVersion()) return;
-      await refreshBootstrap(month, true, { apply: S.month === month });
-    } catch (e) {
-      if (!failure) toast(e.message || 'Error', 'err', true);
+      if (opts.created && result?.entry?.id != null) opts.created.id = result.entry.id;
+      _bootCache.delete(month);
+    } catch (error) {
+      if (session !== sessionVersion()) return;
+      toast(error.message || 'Error', 'err', true);
+      if (modal) {
+        error._ui = error.message;
+        throw error;
+      }
     } finally {
       _mutating = Math.max(0, _mutating - 1);
+      if (session === sessionVersion()) reconcileMutation(session);
     }
-    _pruneOtherMonths(S.month);
-    if (S.user && (!modal || S.modal !== modal)) draw();
-    if (failure && modal) {
-      failure._ui = failure.message;
-      throw failure;
-    }
+    if (S.user && !modal && !S.modal) draw();
   })();
   if (modal) (modal._pendingWrites ||= []).push(pending);
   return pending;
+}
+
+let reconcileTimer;
+function reconcileMutation(session) {
+  clearTimeout(reconcileTimer);
+  reconcileTimer = setTimeout(async () => {
+    if (session !== sessionVersion() || _mutating) return;
+    const month = S.month;
+    const seq = _mutSeq;
+    const accept = () => session === sessionVersion() && S.month === month && _mutSeq === seq && !_mutating;
+    try {
+      await refreshBootstrap(month, true, { accept, silent: true });
+      if (accept() && S.user && !S.modal) draw();
+    } catch {
+      // Live sync will reconcile again after a transient read failure.
+    }
+  }, 80);
 }

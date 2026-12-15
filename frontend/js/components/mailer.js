@@ -111,7 +111,7 @@ export async function sendMail(btn) {
   const ml = S.ml;
   setBtnLoading(btn, true, t('mailbusy'));
   try {
-    await apiFetch('/api/statements/email', {
+    const result = await apiFetch('/api/statements/email', {
       method: 'POST',
       body: {
         kind: ml.kind,
@@ -123,7 +123,7 @@ export async function sendMail(btn) {
     });
     S.ml = null;
     draw();
-    toast(t('mailsent'), 'ok', true);
+    toast(t('mailQueued').replace('{n}', bn(result.queued)), 'info', true);
     /* Mail is logged server-side; refresh so Activity Log is current. */
     refreshBootstrap(S.month, true)
       .then(() => draw())

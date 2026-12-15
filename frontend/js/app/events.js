@@ -2,8 +2,8 @@ import { dlMars } from '../pages/mars-statement.js';
 // Global event delegation (data-a actions, forms, search, keys).
 // Registered once from main.js.
 import { apiLogout } from '../api/auth.js';
-import { sessionVersion } from '../api/client.js';
-import { apiMutate, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
+import { apiFetch, sessionVersion } from '../api/client.js';
+import { apiMutate, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
 import { syncUrl } from './url.js';
@@ -446,12 +446,18 @@ export function registerEvents() {
         },
         nclear: () => {
           suppressNotifications(NOTE.filter((n) => n.uid === S.user).map((n) => n.id));
+          apiMutate('/api/notifications/read-all', { method: 'POST', body: {} });
           for (let i = NOTE.length - 1; i >= 0; i--) if (NOTE[i].uid === S.user) NOTE.splice(i, 1);
           draw();
         },
         nopen: () => {
           const n = NOTE.find((z) => z.id === id);
           if (!n) return;
+          if (!n.read && n.server) {
+            apiFetch('/api/notifications/' + n.id + '/read', { method: 'POST' })
+              .then(() => touchMutation())
+              .catch(() => { n.read = false; if (S.bell) draw(); });
+          }
           n.read = true;
           S.bell = false;
           if (!n.pg || (n.pg === 'users' && cu().r === 'member')) {
@@ -549,11 +555,13 @@ export function registerEvents() {
               x.del = true;
               apiMutate('/api/room/bills/' + id, { method: 'DELETE' });
               log('Room bill delete', `${rname(x)} · ${mlabelEn(x.m)}`, null, rdesc(x), 'Deleted');
-              toast(t('saved'));
+              if (!S.modal?._pendingWrites?.length) toast(t('saved'));
             },
             t('delete'),
             1,
           );
+          S.modal.dm = 1;
+          draw();
         },
         rpaid: () => openRoomPaid(u),
         rpdf: () => dlRoom('pdf'),
