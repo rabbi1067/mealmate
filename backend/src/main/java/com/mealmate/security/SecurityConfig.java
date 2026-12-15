@@ -43,6 +43,7 @@ public class SecurityConfig {
                 .filter(s -> !s.isEmpty() && !s.equals("*")).toList());
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        c.setExposedHeaders(List.of("Retry-After"));
         c.setAllowCredentials(false); // Bearer tokens, no cookies
         c.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();

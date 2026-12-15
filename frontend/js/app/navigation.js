@@ -1,6 +1,6 @@
 // Page navigation: instant from the in-memory bootstrap cache; only an
 // uncached month fetches (brief skeleton, always resolves via timeout).
-import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap, restoreSnapshot } from '../api/bootstrap.js';
+import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap } from '../api/bootstrap.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import { S } from '../state/store.js';
@@ -15,7 +15,6 @@ export function go(f, opts = {}) {
   try {
     if (S.user && S.page) sessionStorage.setItem('mealmate-page', S.page);
   } catch (e) {}
-  if (!hasBootstrap(S.month)) restoreSnapshot(S.month);
   if (hasBootstrap(S.month)) {
     S.loading = false;
     S.apiErr = '';

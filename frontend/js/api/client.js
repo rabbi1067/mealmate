@@ -124,61 +124,85 @@ async function _raw(path, opts, auth) {
     const err = new Error(
       _m || (bn ? 'কিছু ভুল হয়েছে। আবার চেষ্টা করুন।' : 'Something went wrong. Please try again.'),
     );
+    const retryAfter = Number(res.headers.get('Retry-After'));
+    if (res.status === 429 && retryAfter > 0) {
+      err.message = bn ? `${retryAfter} সেকেন্ড পরে আবার চেষ্টা করুন।` : `Too many attempts. Try again in ${retryAfter}s.`;
+    }
     err.status = res.status;
     err.code = errCode;
     throw err;
   }
   return data;
 }
-let _refreshPromise = null;
-async function _refreshSession() {
-  if (_refreshPromise) return _refreshPromise;
-  const rt = _refreshTok();
-  if (!rt) throw new Error('No refresh token');
-  _refreshPromise = _raw(
-    '/api/auth/refresh',
-    { method: 'POST', body: { refreshToken: rt } },
-    false,
-  )
-    .then((d) => {
-      _tok(d.accessToken, d.refreshToken || rt);
-      return d;
+let generation = 0;
+let refreshRequest = null;
+let sessionRejected = () => {};
+export const onSessionRejected = (callback) => { sessionRejected = callback; };
+export const sessionVersion = () => generation;
+export const hasSession = () => !!(_access || _refreshTok());
+export const getRefreshToken = _refreshTok;
+
+export function setTokens(access, refresh) {
+  generation++;
+  refreshRequest = null;
+  _tok(access, refresh);
+}
+
+export const clearTokens = () => setTokens('', '');
+
+export function revokeRefresh(token) {
+  if (!token) return Promise.resolve();
+  return _raw('/api/auth/logout', { method: 'POST', body: { refreshToken: token } }, false)
+    .catch(() => {});
+}
+
+function assertCurrentSession(version) {
+  if (version !== generation) throw new Error('Session changed.');
+}
+
+function refreshSession(version) {
+  if (refreshRequest) return refreshRequest;
+  const token = _refreshTok();
+  const request = _raw('/api/auth/refresh', { method: 'POST', body: { refreshToken: token } }, false)
+    .then((data) => {
+      if (version !== generation) {
+        revokeRefresh(data.refreshToken);
+        assertCurrentSession(version);
+      }
+      _tok(data.accessToken, data.refreshToken || token);
     })
     .finally(() => {
-      _refreshPromise = null;
+      if (refreshRequest === request) refreshRequest = null;
     });
-  return _refreshPromise;
+  refreshRequest = request;
+  return request;
 }
 
 export async function apiFetch(path, opts) {
+  const version = generation;
+  const access = _access;
+  let data;
   try {
-    return await _raw(path, opts);
-  } catch (e) {
-    if (e.status !== 401 || path.indexOf('/api/auth/') === 0) throw e;
-    const rt = _refreshTok();
-    if (!rt) throw e;
-    try {
-      await _refreshSession();
-    } catch (e2) {
-      // Only wipe tokens when the refresh token itself was rejected (401/403),
-      // never on transient network/timeout errors during a hard refresh.
-      if (!e2.status || e2.status === 401 || e2.status === 403) {
-        if (e2.status === 401 || e2.status === 403) {
-          _tok('', '');
-          if (typeof S !== 'undefined') S.user = 0;
-        }
+    data = await _raw(path, opts);
+  } catch (error) {
+    assertCurrentSession(version);
+    if (error.status !== 401 || path.startsWith('/api/auth/') || !_refreshTok()) throw error;
+    // A parallel request may already have rotated the expired token.
+    if (_access === access) {
+      try {
+        await refreshSession(version);
+      } catch (refreshError) {
+        if (version === generation && [401, 403].includes(refreshError.status)) sessionRejected();
+        throw refreshError;
       }
-      throw e2.status ? e2 : e;
     }
-    return _raw(path, opts);
+    assertCurrentSession(version);
+    data = await _raw(path, opts);
   }
+  if (version !== generation && data?.refreshToken) revokeRefresh(data.refreshToken);
+  assertCurrentSession(version);
+  return data;
 }
-
-export const getRefreshToken = _refreshTok;
-
-export const hasSession = () => !!(_access || _refreshTok());
-export const setTokens = _tok;
-export const clearTokens = () => _tok('', '');
 
 let _backendWarm = false;
 let _warmAt = 0;

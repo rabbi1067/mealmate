@@ -55,14 +55,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/api/auth/password/reset"));
             int limit = strict ? loginPerMinute : apiPerMinute;
             String key = (strict ? "auth:" + path + ":" : "api:") + clientIp(req);
-            long window = System.currentTimeMillis() / 60_000;
+            long now = System.currentTimeMillis();
+            long window = now / 60_000;
             Bucket b = buckets.compute(key, (k, old) ->
                     (old == null || old.windowStart() != window) ? new Bucket(window, new AtomicInteger(0)) : old);
             if (buckets.size() > 50_000) buckets.entrySet().removeIf(e -> e.getValue().windowStart() != window);
             if (b.count().incrementAndGet() > limit) {
                 res.setStatus(429);
                 res.setContentType("application/json");
-                res.setHeader("Retry-After", "60");
+                res.setHeader("Retry-After", Long.toString(60 - (now % 60_000) / 1000));
                 res.getWriter().write("{\"error\":{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests, please wait a minute.\"}}");
                 return;
             }

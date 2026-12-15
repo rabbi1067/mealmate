@@ -2,6 +2,7 @@ import { dlMars } from '../pages/mars-statement.js';
 // Global event delegation (data-a actions, forms, search, keys).
 // Registered once from main.js.
 import { apiLogout } from '../api/auth.js';
+import { sessionVersion } from '../api/client.js';
 import { apiMutate, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
@@ -222,18 +223,20 @@ export function registerEvents() {
           else {
             S.loading = true;
             draw();
+            const session = sessionVersion();
             refreshBootstrap(S.month)
               .then(() => {
+                if (session !== sessionVersion()) return;
                 S.loading = false;
                 S.restoring = false;
                 draw();
               })
               .catch((e) => {
+                if (session !== sessionVersion()) return;
                 S.loading = false;
                 if (e.status === 401 || e.status === 403) {
-                  S.restoring = false;
-                  S.user = 0;
-                  S.apiErr = '';
+                  apiLogout(t('sessionEnded'));
+                  return;
                 } else {
                   S.apiErr = e.message || 'Error';
                 }
@@ -465,14 +468,7 @@ export function registerEvents() {
           if (n.mkey) setMonth(n.mkey);
           go();
         },
-        out: () => {
-          apiLogout();
-          S.user = 0;
-          S.um = false;
-          S.modal = null;
-          S.page = 'dash';
-          draw();
-        },
+        out: () => apiLogout(),
         fgt: openForgot,
         pick: () => g('pf').click(),
         prem: () => {

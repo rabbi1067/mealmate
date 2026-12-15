@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Auth machine codes (INVALID_CREDENTIALS / ACCOUNT_PENDING / ACCOUNT_BLOCKED /
- * EMAIL_NOT_FOUND) and bell notifications to admins on meal/bazar changes and
+ * generic reset responses) and bell notifications to admins on meal/bazar changes and
  * new registrations. Shared test DB, so notification assertions use deltas.
  * Writes use 2027-09 so the month lock never interferes.
  */
@@ -72,12 +72,12 @@ class AuthCodesAndAdminNotificationsTest extends TestSupport {
     }
 
     @Test
-    void forgotUnknownEmail404Known200() throws Exception {
+    void forgotReturnsSameResponseForKnownAndUnknownEmails() throws Exception {
         mvc.perform(post("/api/auth/password/forgot").header("X-Forwarded-For", freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"not-registered@test.local\"}"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("EMAIL_NOT_FOUND"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("RESET_CODE_SENT"));
         mvc.perform(post("/api/auth/password/forgot").header("X-Forwarded-For", freshIp())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + MEMBER1 + "\"}"))

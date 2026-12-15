@@ -1,7 +1,7 @@
 // Bootstrap: GET /api/bootstrap?month=YYYY-MM mapped to internal shapes.
 // Server-truth only — an empty/absent collection means EMPTY, never a
 // local fallback. Every mutation re-bootstraps so the UI shows server truth.
-import { apiFetch } from './client.js';
+import { apiFetch, sessionVersion } from './client.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import {
@@ -416,59 +416,19 @@ export const bootstrapAge = (month) => {
 };
 export function clearBootstrapCache() {
   _bootCache.clear();
+  Object.keys(_bootP).forEach((key) => delete _bootP[key]);
+  _mutSeq++;
 }
 export function clearSnapshots() {
-  for (const st of [sessionStorage, localStorage]) {
+  for (const name of ['sessionStorage', 'localStorage']) {
     try {
+      const st = globalThis[name];
       for (let i = st.length - 1; i >= 0; i--) {
         const k = st.key(i);
         if (k && k.startsWith('mealmate-boot:')) st.removeItem(k);
       }
     } catch (e) {}
   }
-}
-export function saveSnapshot(month, d) {
-  const key = 'mealmate-boot:' + (month || S.month);
-  let raw;
-  try {
-    raw = JSON.stringify(d);
-  } catch (e) {
-    return;
-  }
-  for (const st of [sessionStorage, localStorage]) {
-    try {
-      st.setItem(key, raw);
-    } catch (e) {}
-  }
-}
-export function restoreSnapshot(month) {
-  const m = month || S.month;
-  const key = 'mealmate-boot:' + m;
-  for (const st of [sessionStorage, localStorage]) {
-    try {
-      const raw = st.getItem(key);
-      if (!raw) continue;
-      const d = JSON.parse(raw);
-      if (!_obj(d) || !_obj(d.currentUser)) continue;
-      _bootCache.set(m, { d, t: Date.now() });
-      applyBootstrap(d);
-      S.apiErr = '';
-      return !!S.user;
-    } catch (e) {}
-  }
-  return false;
-}
-export function invalidateBootstrap(month) {
-  _bootCache.delete(month || S.month);
-}
-export function applyLoginBootstrap(month, d) {
-  const m = month || S.month;
-  if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
-  _bootCache.set(m, { d, t: Date.now() });
-  saveSnapshot(m, d);
-  applyBootstrap(d);
-  S.apiErr = '';
-  return true;
 }
 function _pruneOtherMonths(keep) {
   [..._bootCache.keys()].forEach((k) => {
@@ -489,6 +449,7 @@ export function refreshBootstrap(month, force, opts = {}) {
     return Promise.resolve(e.d);
   }
   if (!force && _bootP[m]) return _bootP[m];
+  const session = sessionVersion();
   const p = (async () => {
     let d;
     try {
@@ -500,23 +461,25 @@ export function refreshBootstrap(month, force, opts = {}) {
     } catch (e) {
       /* Drop any stale entry so Retry/navigation really refetches
          instead of re-applying old data and hiding the error. */
+      if (session !== sessionVersion()) throw e;
       _bootCache.delete(m);
-      S.apiErr = e.message || 'Error';
+      if (S.month === m && opts.apply !== false) S.apiErr = e.message || 'Error';
       throw e;
     }
+    if (session !== sessionVersion()) throw new Error('Session changed.');
     _bootCache.set(m, { d, t: Date.now() });
-    saveSnapshot(m, d);
-    if (opts.apply !== false) {
+    if (opts.apply !== false && S.month === m) {
       applyBootstrap(d);
       S.apiErr = '';
     }
     /* Optional server summaries: probe in the background, never blocking
        login/navigation (404s ignored). Redraw once if values arrive. */
-    if (!SRV.dashboard && !SRV.analytics && !SRV.settlement && (SRV.hasEndpoints || !SRV.probed)) {
+    if (opts.apply !== false && S.month === m && !SRV.dashboard && !SRV.analytics && !SRV.settlement && (SRV.hasEndpoints || !SRV.probed)) {
       SRV.probed = true;
       const q = '?month=' + encodeURIComponent(m),
         keys = ['dashboard', 'analytics', 'settlement'];
       Promise.allSettled(keys.map((k) => apiFetch('/api/' + k + q))).then((rs) => {
+        if (session !== sessionVersion() || S.month !== m) return;
         let any = false;
         rs.forEach((r, i) => {
           if (r.status === 'fulfilled' && r.value && typeof r.value === 'object') {
@@ -568,7 +531,6 @@ export async function syncIfChanged(month) {
       return false;
     }
     _bootCache.set(m, { d, t: Date.now() });
-    saveSnapshot(m, d);
     if (S.month === m && _mutating === 0 && seq === _mutSeq) {
       applyBootstrap(d);
       S.apiErr = '';
@@ -606,7 +568,6 @@ export function patchMealCache(month, uid, dayIdx, value) {
     e.d.analytics = null;
     e.d.settlement = null;
     e.t = Date.now();
-    saveSnapshot(m, e.d);
   }
 }
 
@@ -627,7 +588,6 @@ export function patchWifiCache() {
   if (e && _obj(e.d)) {
     e.d.wifi = mapped;
     e.t = Date.now();
-    saveSnapshot(S.month, e.d);
   }
 }
 
@@ -645,12 +605,12 @@ export function invalidateMonthSummary(month) {
     e.d.analytics = null;
     e.d.settlement = null;
     e.t = Date.now();
-    saveSnapshot(m, e.d);
   }
 }
 
 export function apiMutate(path, opts = {}) {
   // Capture the reason before modal submission clears its temporary state.
+  const session = sessionVersion();
   const month = opts.body?.month || S.month;
   const reason = S.rsn;
   if (reason && /^\/api\/(meals|bazar|boro-bazar|bazar-dates|payments|room|slips)(\/|\?|$)/.test(path)) {
@@ -669,9 +629,10 @@ export function apiMutate(path, opts = {}) {
       await apiFetch(path, opts);
     } catch (e) {
       failure = e;
-      toast(e.message || 'Error', 'err', true);
+      if (session === sessionVersion()) toast(e.message || 'Error', 'err', true);
     }
     try {
+      if (session !== sessionVersion()) return;
       await refreshBootstrap(month, true, { apply: S.month === month });
     } catch (e) {
       if (!failure) toast(e.message || 'Error', 'err', true);

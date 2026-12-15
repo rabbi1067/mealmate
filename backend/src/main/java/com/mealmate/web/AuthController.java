@@ -102,7 +102,8 @@ public class AuthController extends Base {
         AppUser u = dao.find(AppUser.class, rt.userId);
         if (u == null || Boolean.TRUE.equals(u.deleted) || !"active".equals(u.status))
             throw ApiException.unauthorized("Account is not active.");
-        rt.revoked = true; dao.save(rt);
+        if (dao.update("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id) != 1)
+            throw ApiException.unauthorized("Refresh token is invalid or expired. Sign in again.");
         return issueTokens(u);
     }
 
@@ -112,7 +113,7 @@ public class AuthController extends Base {
             RefreshToken rt = dao.one(RefreshToken.class,
                     "select t from RefreshToken t where t.tokenHash=?1", JwtService.sha256(r.refreshToken()));
             if (rt != null) {
-                rt.revoked = true; dao.save(rt);
+                dao.update("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id);
                 AppUser u = dao.find(AppUser.class, rt.userId);
                 if (u != null) audit.logAs(u, "Logout", "security", u.email);
             }
@@ -142,9 +143,7 @@ public class AuthController extends Base {
     @PostMapping("/password/forgot")
     public Map<String, Object> forgot(@Valid @RequestBody Dtos.ForgotRequest r) {
         AppUser u = byEmail(r.email());
-        if (u == null || Boolean.TRUE.equals(u.deleted))
-            throw new ApiException(404, "EMAIL_NOT_FOUND", "This email is not registered.");
-        if ("active".equals(u.status)) {
+        if (u != null && !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status)) {
             String code = String.format("%06d", random.nextInt(1_000_000));
             // Only the newest code may ever work: invalidate all older ones.
             dao.update("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
@@ -158,7 +157,7 @@ public class AuthController extends Base {
             audit.logAs(u, "Password reset requested", "security", u.email);
         }
         return Views.map("ok", true, "code", "RESET_CODE_SENT",
-                "message", "A reset code has been sent to your email.");
+                "message", "If the account is eligible, a reset code will be sent.");
     }
 
     @PostMapping("/password/reset")
@@ -170,7 +169,8 @@ public class AuthController extends Base {
         if (pr == null || pr.expiresAt.isBefore(Instant.now())
                 || !JwtService.sha256(u.email + ":" + r.code().trim()).equals(pr.codeHash))
             throw ApiException.bad("Invalid or expired reset code.");
-        pr.used = true; dao.save(pr);
+        if (dao.update("update PasswordReset p set p.used=true where p.id=?1 and p.used=false", pr.id) != 1)
+            throw ApiException.bad("Invalid or expired reset code.");
         dao.update("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
         u.passwordHash = encoder.encode(r.newPassword());
         dao.save(u);

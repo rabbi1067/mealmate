@@ -383,3 +383,22 @@
     animation: none;
   }
 }
+
+.brandstack .auth-wordmark {
+  gap: clamp(10px, 3vw, 16px);
+  max-width: 100%;
+}
+.brandstack .auth-wordmark .logoicon {
+  width: clamp(44px, 11vw, 60px);
+  max-width: none;
+  height: auto;
+}
+.auth-wordmark .logoword b {
+  font-size: clamp(30px, 8vw, 42px);
+  line-height: 1.05;
+}
+.auth-wordmark .logoword small {
+  font-size: clamp(9px, 2.4vw, 12px);
+  font-weight: 700;
+  letter-spacing: .09em;
+}

@@ -1,10 +1,10 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
-import { applyLoginBootstrap, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
-import { apiFetch, getRefreshToken, setTokens } from './client.js';
-import { aclear, aerr } from '../components/auth-feedback.js';
+import { clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
+import { apiFetch, clearTokens, getRefreshToken, hasSession, revokeRefresh, sessionVersion, setTokens } from './client.js';
+import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
-import { CUR, PREV } from '../core/calendar.js';
+import { CUR } from '../core/calendar.js';
 import { draw } from '../core/render.js';
 import { t } from '../i18n/i18n.js';
 import { S, setMonth } from '../state/store.js';
@@ -18,27 +18,30 @@ const openReset = () => {
 };
 
 export async function apiLogin(e, p) {
+  let session = sessionVersion();
   try {
-    const d = await apiFetch('/api/auth/login?bootstrap=1&month=' + encodeURIComponent(CUR), {
+    const d = await apiFetch('/api/auth/login', {
       method: 'POST',
       body: { email: e, password: p },
     });
-    setTokens(d.accessToken, d.refreshToken);
     clearApiData();
-    if (d.user) S.user = d.user.id;
-    S.page = S.page || 'dash';
+    setTokens(d.accessToken, d.refreshToken);
+    session = sessionVersion();
+    touchSession();
+    S.page = 'dash';
     setMonth(CUR);
     S.note = '';
-    if (!d.bootstrap || !applyLoginBootstrap(S.month, d.bootstrap)) {
-      await refreshBootstrap(S.month, true);
-    }
+    S.restoring = true;
+    draw();
+    await refreshBootstrap(S.month, true);
+    if (session !== sessionVersion()) return;
+    S.restoring = false;
     toast(t('loginOk'), 'ok', true);
     loginToasts(S.user);
     draw();
-    /* Prefetch previous month in the background for instant month switch. */
-    setTimeout(() => refreshBootstrap(PREV, false, { apply: false }).catch(() => {}), 1200);
   } catch (err) {
-    if (S.user && S.apiErr) {
+    if (session !== sessionVersion()) return;
+    if (S.restoring && S.apiErr) {
       draw();
       return;
     }
@@ -50,7 +53,7 @@ export async function apiLogin(e, p) {
           : err.code === 'INVALID_CREDENTIALS' || err.status === 401
             ? t('badcred')
             : err.message || t('badcred');
-    aclear();
+    aerr(m, err.code === 'INVALID_CREDENTIALS' ? 'lp' : undefined);
     toast(m, 'err', true);
   }
 }
@@ -83,15 +86,16 @@ export async function apiRegister(v, p) {
 export async function apiForgot(e) {
   try {
     await apiFetch('/api/auth/password/forgot', { method: 'POST', body: { email: e } });
-    S.rs = { e, code: '', exp: Date.now() + 6e5, n: 0 };
-    toast(t('codesent'), 'ok', true);
+    S.rs = { e, exp: Date.now() + 15 * 60_000 };
     openReset();
+    toast(t('codesent'), 'ok', true);
   } catch (err) {
     const m =
       err.code === 'EMAIL_NOT_FOUND' || err.status === 404
         ? t('emailnotfound')
         : err.message || 'Error';
     toast(m, 'err', true);
+    err._ui = err.message;
     throw err;
   }
 }
@@ -107,6 +111,7 @@ export async function apiReset(v) {
     draw();
   } catch (err) {
     toast(err.message || 'Error', 'err', true);
+    err._ui = err.message;
     throw err;
   }
 }
@@ -119,21 +124,46 @@ export async function apiChangePw(v) {
     toast(t('pwdone'), 'ok', true);
   } catch (err) {
     toast(err.message || 'Error', 'err', true);
+    err._ui = err.message;
     throw err;
   }
 }
-export const apiLogout = () => {
-  const rt = getRefreshToken();
-  if (rt) {
-    apiFetch('/api/auth/logout', { method: 'POST', body: { refreshToken: rt } }).catch(() => {});
+export const IDLE_TIMEOUT_MS = 30 * 60_000;
+const activityKey = 'mealmate-last-active';
+let lastActive = 0;
+let lastRecorded = 0;
+
+export function touchSession(now = Date.now()) {
+  if (!hasSession()) return;
+  lastActive = now;
+  if (now - lastRecorded < 1000 && lastRecorded) return;
+  lastRecorded = now;
+  try { sessionStorage.setItem(activityKey, String(now)); } catch (e) {}
+}
+
+export function isSessionIdle(now = Date.now()) {
+  if (!hasSession()) return false;
+  if (!lastActive) {
+    try { lastActive = Number(sessionStorage.getItem(activityKey)) || 0; } catch (e) {}
+    if (!lastActive) touchSession(now);
   }
-  setTokens('', '');
+  return now - lastActive >= IDLE_TIMEOUT_MS;
+}
+
+export function apiLogout(message = '') {
+  const token = getRefreshToken();
+  clearTokens();
+  revokeRefresh(token);
+  lastActive = 0;
+  lastRecorded = 0;
   try {
-    sessionStorage.removeItem('mealmate-page');
-    sessionStorage.removeItem('mealmate-month');
+    for (const key of [activityKey, 'mealmate-page', 'mealmate-month']) sessionStorage.removeItem(key);
   } catch (e) {}
   clearApiData();
   clearSnapshots();
-  S.restoring = false;
-  S.apiErr = '';
-};
+  Object.assign(S, {
+    user: 0, page: 'dash', am: 'login', note: message, loading: false, restoring: false,
+    apiErr: '', modal: null, rs: null, ml: null, lb: 0, bell: false, um: false, mm: false, wsh: {},
+  });
+  draw();
+}
