@@ -1,3 +1,4 @@
+import { dlMars } from '../pages/mars-statement.js';
 // Global event delegation (data-a actions, forms, search, keys).
 // Registered once from main.js.
 import { apiLogout } from '../api/auth.js';
@@ -509,6 +510,9 @@ export function registerEvents() {
           draw();
         },
         mailst: () => openMailer('stmt'),
+        marspdf: () => dlMars('pdf'),
+        marspng: () => dlMars('png'),
+        mailmars: () => openMailer('mars'),
         mailrm: () => openMailer('room'),
         more: () => {
           S.mm = !S.mm;
@@ -649,6 +653,11 @@ export function registerEvents() {
         i = S.ml.sel.indexOf(id);
       if (i < 0) S.ml.sel.push(id);
       else S.ml.sel.splice(i, 1);
+      draw();
+      return;
+    }
+    if (a === 'msvs') {
+      S.msv = v;
       draw();
       return;
     }

@@ -574,3 +574,37 @@
     white-space: normal;
   }
 }
+
+.mars-table th[scope='row'] {
+  background: transparent;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.mars-table th,
+.mars-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mars-table tfoot th[scope='row'] {
+  background: #f1ede2;
+  font-weight: 600;
+}
+.mars-select {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.mars-select select {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.mars-mail {
+  grid-column: 1 / -1;
+}
+
+.mars-member-details {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}

@@ -113,7 +113,7 @@ public final class Dtos {
             List<RoomPaymentEntry> entries, String reason) {}
 
     public record StatementEmailRequest(
-            @NotBlank @Pattern(regexp = "settlement|room") String kind,
+            @NotBlank @Pattern(regexp = "settlement|room|mars") String kind,
             @NotBlank @Pattern(regexp = MONTH_PATTERN) String month,
             @NotEmpty @Size(max = 100) List<@NotNull Long> userIds,
             @Size(max = 160) String subject,

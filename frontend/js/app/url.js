@@ -37,6 +37,7 @@ const PATH_ALIASES = {
   '/room': { page: 'room', rtab: 'ov', matched: true },
   '/room/overview': { page: 'room', rtab: 'ov', matched: true },
   '/room/statement': { page: 'room', rtab: 'st', matched: true },
+  '/room/mars-statement': { page: 'room', rtab: 'mars', matched: true },
   '/room/stmt': { page: 'room', rtab: 'st', matched: true },
   '/wifi': { page: 'wifi', matched: true },
   '/activity-log': { page: 'log', matched: true },
@@ -83,7 +84,7 @@ export function buildPath() {
   }
   if (p === 'room') {
     const me = cu();
-    return me && me.r === 'member' ? '/room' : S.rtab === 'st' ? '/room/statement' : '/room';
+    return S.rtab === 'mars' ? '/room/mars-statement' : me && me.r === 'member' ? '/room' : S.rtab === 'st' ? '/room/statement' : '/room';
   }
   return PAGE_TO_PATH[p] || '/dashboard';
 }

@@ -53,6 +53,7 @@ export function clearApiData() {
     dashboard: null,
     analytics: null,
     settlement: null,
+    room: null,
     probed: SRV.probed,
     hasEndpoints: SRV.hasEndpoints,
   });
@@ -255,6 +256,7 @@ export function applyBootstrap(d) {
   SRV.dashboard = _obj(d.dashboard) ? d.dashboard : null;
   SRV.analytics = _obj(d.analytics) ? d.analytics : null;
   SRV.settlement = _obj(d.settlement) ? d.settlement : null;
+  SRV.room = _obj(d.room) && Array.isArray(d.room.rows) ? d.room : null;
   {
     WIFI.length = 0;
     WIFI.push(
@@ -591,6 +593,7 @@ export function patchMealCache(month, uid, dayIdx, value) {
     SRV.dashboard = null;
     SRV.analytics = null;
     SRV.settlement = null;
+    SRV.room = null;
   }
   const e = _bootCache.get(m);
   if (e && _obj(e.d)) {

@@ -1,3 +1,4 @@
+import { marsCalc } from '../domain/mars.js';
 // Statement + room email composer (Super Admin/Manager only).
 import { refreshBootstrap } from '../api/bootstrap.js';
 import { apiFetch } from '../api/client.js';
@@ -31,6 +32,9 @@ export function mailRecips(kind) {
           : B
             ? 'হিসাব পরিশোধিত'
             : 'Settled';
+  if (kind === 'mars') {
+    return marsCalc(m).rows.filter(({ u }) => !u.del && u.s !== 'pending' && u.e);
+  }
   if (kind === 'room') {
     const R = rcalc(m);
     return R.rows.map((r) => ({
@@ -62,12 +66,14 @@ export function openMailer(kind) {
   if (!isAdm()) return;
   const R = mailRecips(kind),
     B = S.lang === 'bn',
-    sv = kind === 'room' ? S.rsv : S.sv;
+    sv = kind === 'mars' ? S.msv : kind === 'room' ? S.rsv : S.sv;
   S.ml = {
     kind,
     sel: sv === 'all' ? R.map((r) => r.u.id) : [+sv],
     sub:
-      kind === 'room'
+      kind === 'mars'
+        ? 'MealMate — ' + t('marsTitle') + ' · {month}'
+        : kind === 'room'
         ? B
           ? 'MealMate — {month} মাসের রুমের বিল স্টেটমেন্ট'
           : 'MealMate — Room Bills Statement for {month}'
@@ -75,8 +81,8 @@ export function openMailer(kind) {
           ? 'MealMate — {month} মাসের মিল স্টেটমেন্ট'
           : 'MealMate — Meal Statement for {month}',
     body: B
-      ? `প্রিয় {name},\n\n{month} মাসের আপনার ${kind === 'room' ? 'রুমের বিলের' : 'মিলের'} বিস্তারিত হিসাব নিচে দেওয়া হলো:\n{summary}\n\nযেকোনো প্রশ্নের জন্য হোয়াটসঅ্যাপ গ্রুপে যোগাযোগ করুন অথবা MealMate ড্যাশবোর্ডে সম্পূর্ণ হিসাব দেখুন।\n\nধন্যবাদ,\n${cu().n}\nMealMate — Engineer Brothers`
-      : `Dear {name},\n\nHere is your verified ${kind === 'room' ? 'room bills' : 'meal'} statement for {month}:\n{summary}\n\nPlease review your details on the MealMate dashboard or reach out in our WhatsApp group if anything needs adjustment.\n\nBest regards,\n${cu().n}\nMealMate — Engineer Brothers`,
+      ? `প্রিয় {name},\n\n{month} মাসের আপনার ${kind === 'mars' ? 'রুম ও মিলের' : kind === 'room' ? 'রুমের বিলের' : 'মিলের'} বিস্তারিত হিসাব নিচে দেওয়া হলো:\n{summary}\n\nযেকোনো প্রশ্নের জন্য হোয়াটসঅ্যাপ গ্রুপে যোগাযোগ করুন অথবা MealMate ড্যাশবোর্ডে সম্পূর্ণ হিসাব দেখুন।\n\nধন্যবাদ,\n${cu().n}\nMealMate — Engineer Brothers`
+      : `Dear {name},\n\nHere is your verified ${kind === 'mars' ? 'combined room and meal' : kind === 'room' ? 'room bills' : 'meal'} statement for {month}:\n{summary}\n\nPlease review your details on the MealMate dashboard or reach out in our WhatsApp group if anything needs adjustment.\n\nBest regards,\n${cu().n}\nMealMate — Engineer Brothers`,
   };
   draw();
 }
@@ -87,7 +93,7 @@ export function mailV() {
     n = ml.sel.length,
     all = R.length,
     mn = MN[S.lang === 'bn' ? 1 : 0][+S.month.slice(5) - 1] + ' ' + bn(S.month.slice(0, 4));
-  return `<div class="mlo" data-a="mlx"><div class="ml"><div class="mlh"><div>${logoImg('h', 'mllogo')}<h3>${t('mltitle')}</h3><div class="mu sm">${t(ml.kind === 'room' ? 'rstmtT' : 'stmt')} · ${mn}</div></div><button type="button" class="ib2" data-a="mlx2" aria-label="Close">✕</button></div>
+  return `<div class="mlo" data-a="mlx"><div class="ml"><div class="mlh"><div>${logoImg('h', 'mllogo')}<h3>${t('mltitle')}</h3><div class="mu sm">${t(ml.kind === 'mars' ? 'marsTitle' : ml.kind === 'room' ? 'rstmtT' : 'stmt')} · ${mn}</div></div><button type="button" class="ib2" data-a="mlx2" aria-label="Close">✕</button></div>
 <div class="mlb"><div><div class="mlt"><b>${t('mlto')}</b><span class="mu sm">${bn(n)} / ${bn(all)}</span><a class="lk" data-a="mlall">${t(n === all ? 'mlnone' : 'selall')}</a></div><div class="mlr">${R.map(
     (r) => {
       const on = ml.sel.includes(r.u.id);
@@ -108,7 +114,7 @@ export async function sendMail(btn) {
     await apiFetch('/api/statements/email', {
       method: 'POST',
       body: {
-        kind: ml.kind === 'room' ? 'room' : 'settlement',
+        kind: ml.kind,
         month: S.month,
         userIds: ml.sel,
         subject: ml.sub,

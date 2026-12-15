@@ -10,7 +10,7 @@ let _expBusy = false;
 export async function exportDoc(kind, html, fname, la, lt) {
   if (_expBusy) return;
   _expBusy = true;
-  const sel = '[data-a=pdf],[data-a=png],[data-a=rpdf],[data-a=rpng]';
+  const sel = '[data-a=pdf],[data-a=png],[data-a=rpdf],[data-a=rpng],[data-a=marspdf],[data-a=marspng]';
   document.querySelectorAll(sel).forEach((b) => setBtnLoading(b, true, t('pdfbusy')));
   let el;
   try {

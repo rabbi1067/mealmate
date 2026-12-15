@@ -9,6 +9,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -71,6 +72,33 @@ class StatementEmailTest extends TestSupport {
         verify(mail, timeout(5000)).sendStatementAsync(eq("Member One"), eq(MEMBER1),
                 anyString(), contains("November 2026"), anyString(), anyString(),
                 eq("settlement"), eq("2026-11"), anyLong(), anyString(), eq("manager"));
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void marsEmailCombinesDatabaseRoomAndMealRecords() throws Exception {
+        when(mail.configured()).thenReturn(true);
+        long member = userId(MEMBER1);
+        fixtureJdbc.update("""
+                insert into room_bills (created_at, updated_at, month_key, bill_type, name,
+                  amount, split_mode, participant_ids, auto_split)
+                values (current_timestamp, current_timestamp, '2026-11', 'rent', 'Mars rent',
+                  2500, 'equal', ?, false)
+                """, String.valueOf(member));
+        mvc.perform(post("/api/statements/email")
+                        .header("Authorization", bearer(token(MEMBER1)))
+                        .contentType(MediaType.APPLICATION_JSON).content(body("mars", member)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/statements/email")
+                        .header("Authorization", bearer(token(ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON).content(body("mars", member)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.queued").value(1));
+        verify(mail).sendStatementAsync(eq("Member One"), eq(MEMBER1), anyString(),
+                contains("Mars Statement"), argThat(text -> text.contains("Room rent: 2500.00")
+                        && text.contains("Meal cost: 300.00") && text.contains("Bazar paid by member: 1000.00")
+                        && text.contains("Amount to receive: 200.00")),
+                anyString(), eq("mars"), eq("2026-11"), anyLong(), anyString(), eq("super"));
     }
 
     @Test

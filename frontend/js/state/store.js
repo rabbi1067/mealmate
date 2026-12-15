@@ -62,6 +62,7 @@ export const S = {
   mm: false,
   rtab: 'ov',
   rsv: 'all',
+  msv: 'all',
   ml: null,
   apiErr: '',
   restoring: false,
@@ -90,6 +91,7 @@ export const SRV = {
   dashboard: null,
   analytics: null,
   settlement: null,
+  room: null,
   probed: false,
   hasEndpoints: false,
 };

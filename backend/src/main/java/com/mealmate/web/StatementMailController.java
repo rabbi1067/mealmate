@@ -52,18 +52,27 @@ public class StatementMailController extends Base {
             throw new ApiException(503, "MAIL_NOT_CONFIGURED",
                     "Email is not configured on the server yet.");
         String month = monthOrCurrent(r.month());
-        boolean room = "room".equals(r.kind());
+        String statement = switch (r.kind()) {
+            case "room" -> "Room bills statement";
+            case "mars" -> "Mars Statement";
+            default -> "Meal statement";
+        };
         String monthLabel = monthLabel(month);
         String signInUrl = signInUrl();
 
-        Map<Long, String> summaries = room ? roomSummaries(month) : settlementSummaries(month);
+        Map<Long, String> summaries = switch (r.kind()) {
+            case "room" -> roomSummaries(month);
+            case "mars" -> marsSummaries(month);
+            default -> settlementSummaries(month);
+        };
         String subjectTpl = blank(r.subject())
-                ? (room ? "Room bills for {month}" : "Meal statement for {month}") : r.subject().strip();
+                ? ("room".equals(r.kind()) ? "Room bills" : statement) + " for {month}"
+                : r.subject().strip();
         String bodyTpl = blank(r.body())
-                ? "Hello {name},\n\nHere is your " + (room ? "room bills" : "meal")
-                        + " statement for {month}:\n{summary}"
+                ? "Hello {name},\n\nHere is your " + statement + " for {month}:\n{summary}"
                 : r.body().strip();
-        String heading = (room ? "Room bills statement" : "Meal statement") + " · " + monthLabel;
+        if ("mars".equals(r.kind()) && !bodyTpl.contains("{summary}")) bodyTpl += "\n\n{summary}";
+        String heading = statement + " · " + monthLabel;
 
         int queued = 0;
         List<String> names = new ArrayList<>();
@@ -75,13 +84,13 @@ public class StatementMailController extends Base {
             String subject = fill(subjectTpl, u.name, monthLabel, summary);
             String body = fill(bodyTpl, u.name, monthLabel, summary);
             mail.sendStatementAsync(u.name, u.email, subject, heading, body, signInUrl,
-                    room ? "room" : "settlement", month, actor.id(), actor.name(), actor.role());
+                    r.kind(), month, actor.id(), actor.name(), actor.role());
             names.add(u.name);
             queued++;
         }
         if (queued == 0)
             throw ApiException.bad("No selected member has a statement for this month.");
-        audit.log("Statement email queued", room ? "room" : "settlement",
+        audit.log("Statement email queued", "mars".equals(r.kind()) ? "room" : r.kind(),
                 String.join(", ", names) + " · " + month, "—", queued + " email(s) queued");
         return Views.map("queued", queued, "month", month, "kind", r.kind());
     }
@@ -125,6 +134,57 @@ public class StatementMailController extends Base {
             out.put(((Number) row.get("userId")).longValue(), String.join("\n", lines));
         }
         return out;
+    }
+
+    private Map<Long, String> marsSummaries(String month) {
+        Map<String, Object> meal = calc.settlement(month);
+        Map<String, Object> room = calc.room(month);
+        Map<Long, Map<String, Object>> mealByUser = rowsByUser(meal);
+        Map<Long, Map<String, Object>> roomByUser = rowsByUser(room);
+        Set<Long> ids = new LinkedHashSet<>(mealByUser.keySet());
+        ids.addAll(roomByUser.keySet());
+
+        Map<Long, String> out = new LinkedHashMap<>();
+        for (Long id : ids) {
+            Map<String, Object> meals = mealByUser.getOrDefault(id, Map.of());
+            Map<String, Object> bills = roomByUser.getOrDefault(id, Map.of());
+            List<String> lines = new ArrayList<>();
+            if (bills.get("shares") instanceof Map<?, ?> shares) {
+                for (Map<String, Object> item : rows(room, "items")) {
+                    double share = num(shares.get(String.valueOf(item.get("id"))));
+                    if (share != 0) {
+                        String label = switch (String.valueOf(item.get("type"))) {
+                            case "rent" -> "Room rent";
+                            case "elec" -> "Electricity";
+                            case "net" -> "Internet";
+                            default -> String.valueOf(item.getOrDefault("name", "Room bill"));
+                        };
+                        lines.add(label + ": " + money(share));
+                    }
+                }
+            }
+            double mealCost = num(meals.get("mealCost"));
+            double roomCost = num(bills.get("total"));
+            double due = Views.round2(num(meals.get("due")) + num(bills.get("due")));
+            lines.add("Meals: " + trim(num(meals.get("meals"))));
+            lines.add("Total room bills: " + money(roomCost));
+            lines.add("Meal cost: " + money(mealCost));
+            lines.add("Total charges: " + money(roomCost + mealCost));
+            lines.add("Bazar paid by member: " + money(num(meals.get("bazarSpent"))));
+            lines.add("Meal payments: " + money(num(meals.get("paid"))));
+            lines.add("Room payments: " + money(num(bills.get("paid"))));
+            lines.add(due > 0 ? "Amount due: " + money(due)
+                    : due < 0 ? "Amount to receive: " + money(-due) : "Settled");
+            out.put(id, String.join("\n", lines));
+        }
+        return out;
+    }
+
+    private static Map<Long, Map<String, Object>> rowsByUser(Map<String, Object> summary) {
+        Map<Long, Map<String, Object>> result = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows(summary))
+            result.put(((Number) row.get("userId")).longValue(), row);
+        return result;
     }
 
     private void rateLimit(Long actorId) {

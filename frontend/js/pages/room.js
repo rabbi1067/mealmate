@@ -6,6 +6,7 @@ import { esc } from '../core/utils.js';
 import { balStatus } from '../domain/calc.js';
 import { RTI, ramt, rcalc, rname } from '../domain/room.js';
 import { bn, t } from '../i18n/i18n.js';
+import { marsV } from './mars-statement.js';
 import { roomSt } from './room-statement.js';
 import { S, cu, isAdm, uf } from '../state/store.js';
 
@@ -16,9 +17,11 @@ export const stk = (ids) =>
     .join('')}${ids.length > 4 ? `<span class="sxm">+${bn(ids.length - 4)}</span>` : ''}</span>`;
 
 export function roomV() {
-  if (!isAdm()) return roomSt();
-  const adm = S.rtab !== 'st';
-  return `<div class="tabs seg"><button class="tab ${S.rtab !== 'st' ? 'on' : ''}" data-a="rtab" data-v="ov">${t('rovw')}</button><button class="tab ${S.rtab === 'st' ? 'on' : ''}" data-a="rtab" data-v="st">${t('rstmt')}</button><span class="spc2"></span>${adm ? `<button class="btn s rba" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : ''}</div>${adm ? `<button class="fab" data-a="rbadd" data-k="rent" aria-label="${t('radd')}">+</button>` : ''}${S.rtab === 'st' ? roomSt() : roomOv()}`;
+  const admin = isAdm();
+  const tab = S.rtab === 'mars' ? 'mars' : S.rtab === 'st' || !admin ? 'st' : 'ov';
+  const tabs = [...(admin ? [['ov', 'rovw']] : []), ['st', 'rstmt'], ['mars', 'marsTitle']];
+  const add = admin && tab === 'ov';
+  return `<div class="tabs seg">${tabs.map(([id, label]) => `<button class="tab ${tab === id ? 'on' : ''}" data-a="rtab" data-v="${id}" aria-pressed="${tab === id}">${t(label)}</button>`).join('')}<span class="spc2"></span>${add ? `<button class="btn s rba" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : ''}</div>${add ? `<button class="fab" data-a="rbadd" data-k="rent" aria-label="${t('radd')}">+</button>` : ''}${tab === 'mars' ? marsV() : tab === 'st' ? roomSt() : roomOv()}`;
 }
 
 export function roomOvM() {
