@@ -10,7 +10,7 @@ export const fx = (n, d = 2) => {
 };
 // Compact only navigation amounts. Statements keep the exact monetary value.
 export const compactMoney = (amount) =>
-  Math.abs(amount) < 10000
+  Math.abs(amount) < 20000
     ? fx(amount)
     : '৳' + bn(new Intl.NumberFormat('en-US', {
         notation: 'compact',

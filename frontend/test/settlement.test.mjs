@@ -52,7 +52,9 @@ test('member market payments offset meal costs in the statement', () => {
 test('settlement picker keeps names and large balances in separate elements', () => {
   S.lang = 'en';
   assert.equal(compactMoney(9999.99), '৳9,999.99');
-  assert.equal(compactMoney(10000), '৳10K');
+  assert.equal(compactMoney(10000), '৳10,000.00');
+  assert.equal(compactMoney(19999.99), '৳19,999.99');
+  assert.equal(compactMoney(20000), '৳20K');
   assert.equal(compactMoney(20500), '৳20.5K');
   assert.equal(compactMoney(1000000), '৳1M');
   U[0].r = 'super';
