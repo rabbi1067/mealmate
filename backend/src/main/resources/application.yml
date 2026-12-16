@@ -43,6 +43,8 @@ spring:
         order_updates: true
   flyway:
     enabled: true
+    connect-retries: 2
+    connect-retries-interval: 5s
     locations: classpath:db/migration
     baseline-on-migrate: true
   mail:

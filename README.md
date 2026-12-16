@@ -360,14 +360,15 @@ test against the production domain (or temporarily point `FRONTEND_ORIGIN`
 at the preview origin). Redeploy/restart the backend after changing it.
 
 **Database connection fails / SSL errors**
-First check the Supabase project is not **paused** (free tier pauses after
-~a week idle — Dashboard → Restore/Unpause). Then verify `DATABASE_URL`
-exactly matches Project Settings → Database → Connection string (transaction
-pooler, port 6543, user `postgres.[ref]`), the password is correct and
-URL-encoded, and `DB_SSLMODE=require`. If Flyway migration fails through the
-transaction pooler, temporarily switch `DATABASE_URL` to the **session
-pooler** (same host, port 5432), deploy once so migrations run, then switch
-back to 6543.
+If Render logs show Flyway failing with PostgreSQL SQLSTATE `08006` and
+`Remote host terminated the handshake`, Spring Boot cannot start and the
+public ping can return `502` or time out. Flyway retries the connection twice.
+For a persistent failure, check that the Supabase project is running and
+that any database network restrictions allow the Render service's outbound IPs.
+In the same project's **Connect → Session pooler**, copy the URI (port **5432**),
+fill in the URL-encoded database password, and save it as Render's `DATABASE_URL`.
+Keep `DB_SSLMODE=require`. After redeploying, verify `/actuator/health` and
+`/api/ping` return HTTP 200 before testing login.
 
 **Backend is slow on first request (Render free tier cold start)**
 Free Render services spin down after ~15 minutes without traffic; the first
