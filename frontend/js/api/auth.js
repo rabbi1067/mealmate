@@ -1,6 +1,6 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
-import { applyLoginBootstrap, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
+import { clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
 import { apiFetch, clearTokens, getRefreshToken, hasSession, isBackendWarm, revokeRefresh, sessionVersion, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
@@ -18,35 +18,17 @@ const openReset = () => {
 };
 
 export async function apiLogin(e, p) {
-  let session = sessionVersion();
-  let issued = false;
+  const session = sessionVersion();
+  let credentials;
   try {
-    const d = await apiFetch('/api/auth/login?bootstrap=1&month=' + encodeURIComponent(CUR), {
+    credentials = await apiFetch('/api/auth/login', {
       method: 'POST',
       body: { email: e, password: p },
       timeoutMs: isBackendWarm() ? 20000 : 75000,
     });
-    if (!d?.accessToken || !d.refreshToken) throw new Error(t('signInUnavailable'));
-    clearApiData();
-    setTokens(d.accessToken, d.refreshToken);
-    session = sessionVersion();
-    issued = true;
-    touchSession();
-    S.page = 'dash';
-    setMonth(CUR);
-    S.note = '';
-    if (!applyLoginBootstrap(S.month, d.bootstrap)) {
-      // Compatibility with an older API. Keep the sign-in form and its busy state.
-      await refreshBootstrap(S.month, true);
-    }
-    if (session !== sessionVersion()) return;
-    S.restoring = false;
-    toast(t('loginOk'), 'ok', true);
-    loginToasts(S.user);
-    draw();
+    if (!credentials?.accessToken || !credentials.refreshToken) throw new Error(t('signInUnavailable'));
   } catch (err) {
     if (session !== sessionVersion()) return;
-    if (issued) apiLogout();
     const m =
       err.code === 'ACCOUNT_PENDING'
         ? t('pendmsg')
@@ -56,7 +38,38 @@ export async function apiLogin(e, p) {
             ? t('badcred')
             : err.message || t('badcred');
     toast(m, 'err', true);
+    return;
   }
+  if (session !== sessionVersion()) return;
+  clearApiData();
+  setTokens(credentials.accessToken, credentials.refreshToken);
+  touchSession();
+  S.page = 'dash';
+  setMonth(CUR);
+  S.note = '';
+  S.restoring = 'workspace';
+  toast(t('loginOk'), 'ok', true);
+  void loadSignedInWorkspace();
+}
+
+export async function loadSignedInWorkspace() {
+  if (S.restoring !== 'workspace') return;
+  const session = sessionVersion();
+  S.apiErr = '';
+  draw();
+  try {
+    await refreshBootstrap(S.month, true, { timeoutMs: 15000, fetchSummaries: false });
+  } catch (error) {
+    if (session !== sessionVersion()) return;
+    if (error.status === 401 || error.status === 403) return apiLogout(t('sessionEnded'));
+    S.apiErr = error.message || t('loadfail');
+    draw();
+    return;
+  }
+  if (session !== sessionVersion()) return;
+  S.restoring = false;
+  draw();
+  loginToasts(S.user);
 }
 export async function apiRegister(v, p) {
   try {

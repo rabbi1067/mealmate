@@ -23,6 +23,7 @@ export const T = {
   ],
   retry: ['Retry', 'আবার চেষ্টা করুন'],
   loadfail: ['Could not load data from the server.', 'সার্ভার থেকে ডেটা লোড করা যায়নি।'],
+  loadingDashboard: ['Loading your dashboard…', 'আপনার ড্যাশবোর্ড লোড হচ্ছে…'],
   badcred: ['Invalid email or password.', 'ইমেইল বা পাসওয়ার্ড ভুল।'],
   pendmsg: ['Your account is waiting for approval.', 'আপনার অ্যাকাউন্ট অনুমোদনের অপেক্ষায় আছে।'],
   blockedmsg: [

@@ -1,7 +1,7 @@
 import { dlMars } from '../pages/mars-statement.js';
 // Global event delegation (data-a actions, forms, search, keys).
 // Registered once from main.js.
-import { apiLogout } from '../api/auth.js';
+import { apiLogout, loadSignedInWorkspace } from '../api/auth.js';
 import { apiFetch, sessionVersion } from '../api/client.js';
 import { apiMutate, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
@@ -218,6 +218,7 @@ export function registerEvents() {
           go();
         },
         apiretry: () => {
+          if (S.restoring === 'workspace') return loadSignedInWorkspace();
           S.apiErr = '';
           if (S.user) go();
           else {

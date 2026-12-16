@@ -28,7 +28,8 @@ function restoringV() {
   if (S.apiErr) {
     return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div>${apiErrV()}<p class="sm" style="text-align:center;margin-top:16px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`;
   }
-  return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div><div class="card" style="text-align:center;padding:36px 24px"><span class="spin" aria-hidden="true" style="width:24px;height:24px;border-width:2.5px;display:inline-block;margin-bottom:14px"></span><p class="mu" style="margin:0;font-size:15px">${t('restoringSession')}</p><button class="btn g" data-a="out">${t('logout')}</button></div></div>`;
+  const message = S.restoring === 'workspace' ? 'loadingDashboard' : 'restoringSession';
+  return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div><div class="card" style="text-align:center;padding:36px 24px"><span class="spin" aria-hidden="true" style="width:24px;height:24px;border-width:2.5px;display:inline-block;margin-bottom:14px"></span><p class="mu" role="status" style="margin:0;font-size:15px">${t(message)}</p><button class="btn g" data-a="out">${t('logout')}</button></div></div>`;
 }
 
 function renderApp() {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apiMutate, applyLoginBootstrap, isMutating, syncIfChanged } from '../js/api/bootstrap.js';
+import { apiMutate, isMutating, refreshBootstrap, syncIfChanged } from '../js/api/bootstrap.js';
 import { clearTokens, setTokens } from '../js/api/client.js';
 import { S } from '../js/state/store.js';
 
@@ -30,7 +30,8 @@ test('write acknowledgement supplies the real ID without waiting for the month r
 
 test('live sync sends its revision and keeps data when the server returns unchanged', async () => {
   const month = S.month;
-  applyLoginBootstrap(month, { month, currentUser: { id: 2 }, users: [], revision: 'initial' });
+  globalThis.fetch = async () => Response.json({ month, currentUser: { id: 2 }, users: [], revision: 'initial' });
+  await refreshBootstrap(month, true, { fetchSummaries: false });
   globalThis.fetch = async (url) => {
     assert.equal(new URL(url, 'http://localhost').searchParams.get('revision'), 'initial');
     return new Response(JSON.stringify({ unchanged: true, revision: 'initial' }));

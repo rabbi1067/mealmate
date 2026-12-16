@@ -444,14 +444,6 @@ export function clearSnapshots() {
     } catch (e) {}
   }
 }
-export function applyLoginBootstrap(month, data) {
-  if (!_obj(data?.currentUser)) return false;
-  _bootCache.set(month, { d: data, t: Date.now() });
-  applyBootstrap(data);
-  S.apiErr = '';
-  return true;
-}
-
 export function suppressNotifications(ids) {
   ids.forEach((id) => _clearedNotes.add(id));
 }
@@ -470,7 +462,7 @@ export function refreshBootstrap(month, force, opts = {}) {
   const p = (async () => {
     let d;
     try {
-      d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m));
+      d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m), { timeoutMs: opts.timeoutMs });
       if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users)))
         throw new Error(
           S.lang === 'bn' ? 'সার্ভার থেকে ভুল তথ্য এসেছে। আবার চেষ্টা করুন।' : 'Invalid server response. Please try again.',
@@ -492,7 +484,8 @@ export function refreshBootstrap(month, force, opts = {}) {
     }
     /* Optional server summaries: probe in the background, never blocking
        login/navigation (404s ignored). Redraw once if values arrive. */
-    if (opts.apply !== false && S.month === m && !SRV.dashboard && !SRV.analytics && !SRV.settlement && (SRV.hasEndpoints || !SRV.probed)) {
+    if (opts.apply !== false && opts.fetchSummaries !== false && S.month === m &&
+        !SRV.dashboard && !SRV.analytics && !SRV.settlement && (SRV.hasEndpoints || !SRV.probed)) {
       SRV.probed = true;
       const q = '?month=' + encodeURIComponent(m),
         keys = ['dashboard', 'analytics', 'settlement'];
