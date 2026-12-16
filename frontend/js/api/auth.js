@@ -1,7 +1,7 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
 import { applyLoginBootstrap, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
-import { apiFetch, clearTokens, getRefreshToken, hasSession, revokeRefresh, sessionVersion, setTokens } from './client.js';
+import { apiFetch, clearTokens, getRefreshToken, hasSession, isBackendWarm, revokeRefresh, sessionVersion, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
 import { CUR } from '../core/calendar.js';
@@ -19,14 +19,18 @@ const openReset = () => {
 
 export async function apiLogin(e, p) {
   let session = sessionVersion();
+  let issued = false;
   try {
     const d = await apiFetch('/api/auth/login?bootstrap=1&month=' + encodeURIComponent(CUR), {
       method: 'POST',
       body: { email: e, password: p },
+      timeoutMs: isBackendWarm() ? 20000 : 75000,
     });
+    if (!d?.accessToken || !d.refreshToken) throw new Error(t('signInUnavailable'));
     clearApiData();
     setTokens(d.accessToken, d.refreshToken);
     session = sessionVersion();
+    issued = true;
     touchSession();
     S.page = 'dash';
     setMonth(CUR);
@@ -42,10 +46,7 @@ export async function apiLogin(e, p) {
     draw();
   } catch (err) {
     if (session !== sessionVersion()) return;
-    if (S.restoring && S.apiErr) {
-      draw();
-      return;
-    }
+    if (issued) apiLogout();
     const m =
       err.code === 'ACCOUNT_PENDING'
         ? t('pendmsg')
@@ -54,7 +55,6 @@ export async function apiLogin(e, p) {
           : err.code === 'INVALID_CREDENTIALS' || err.status === 401
             ? t('badcred')
             : err.message || t('badcred');
-    aerr(m, err.code === 'INVALID_CREDENTIALS' ? 'lp' : undefined);
     toast(m, 'err', true);
   }
 }

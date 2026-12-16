@@ -34,6 +34,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class CalendarRolloverContextTest {
 
+    @Test
+    void publicMonitorCanUseGetAndHead() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/ping"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head("/api/ping"))
+                .andExpect(status().isOk());
+    }
+
     @TestConfiguration
     static class FixedClock {
         @Bean

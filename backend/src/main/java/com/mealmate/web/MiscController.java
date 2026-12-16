@@ -41,7 +41,7 @@ public class MiscController extends Base {
     }
 
     /** Lightweight UptimeRobot keep-alive endpoint (supports GET & HEAD, never cached). */
-    @GetMapping("/ping")
+    @RequestMapping(path = "/ping", method = {RequestMethod.GET, RequestMethod.HEAD})
     public org.springframework.http.ResponseEntity<Map<String, Object>> ping() {
         return org.springframework.http.ResponseEntity.ok()
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")

@@ -46,7 +46,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         String path = req.getRequestURI();
-        if (path.startsWith("/api/")) {
+        boolean publicProbe = ("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))
+                && (path.equals("/api/ping") || path.equals("/api/health"));
+        if (path.startsWith("/api/") && !publicProbe) {
             // Strict per-IP bucket for credential endpoints (login, register, forgot, reset):
             // each path gets its own bucket at the login limit.
             boolean strict = "POST".equalsIgnoreCase(req.getMethod())

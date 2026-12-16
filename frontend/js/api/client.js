@@ -52,7 +52,7 @@ function _tok(a, r) {
 }
 async function _raw(path, opts, auth) {
   opts = opts || {};
-  let res;
+  let res, txt;
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const isColdStartPath = path.indexOf('/api/auth/') === 0 || path.indexOf('/api/bootstrap') === 0;
   const timeoutMs = opts.timeoutMs || (isColdStartPath ? 90000 : 30000);
@@ -68,8 +68,7 @@ async function _raw(path, opts, auth) {
       ),
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
-    _backendWarm = true;
-    _warmAt = Date.now();
+    txt = await res.text();
   } catch (e) {
     const timedOut = e && e.name === 'AbortError';
     throw new Error(
@@ -84,7 +83,19 @@ async function _raw(path, opts, auth) {
   } finally {
     if (timer) clearTimeout(timer);
   }
-  const txt = await res.text();
+  const isJson = res.headers.get('Content-Type')?.includes('application/json');
+  if (res.status >= 500) _backendWarm = false;
+  if ([502, 504].includes(res.status) || (res.status === 503 && !isJson)) {
+    const error = new Error(S.lang === 'bn'
+      ? 'সার্ভার এখন সাড়া দিচ্ছে না। একটু পর আবার চেষ্টা করুন।'
+      : 'The server is unavailable. Please try again shortly.');
+    error.status = res.status;
+    throw error;
+  }
+  if (res.status < 500 && isJson) {
+    _backendWarm = true;
+    _warmAt = Date.now();
+  }
   let data = null;
   try {
     data = txt ? JSON.parse(txt) : null;
@@ -218,14 +229,14 @@ export function warmBackend() {
   if (_warmPromise) return _warmPromise;
   const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), 90000) : null;
-  _warmPromise = fetch(DEPLOY.apiBase + '/api/health', {
+  _warmPromise = fetch(DEPLOY.apiBase + '/api/ping', {
     method: 'GET',
     mode: 'cors',
     cache: 'no-store',
     signal: ctl ? ctl.signal : undefined,
   })
     .then((res) => {
-      if (res.ok) {
+      if (res.ok && res.headers.get('Content-Type')?.includes('application/json')) {
         _backendWarm = true;
         _warmAt = Date.now();
       }
