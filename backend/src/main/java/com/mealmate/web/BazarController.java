@@ -96,7 +96,7 @@ public class BazarController extends Base {
         BazarEntry e = ownOrAdmin(BazarEntry.class, id);
         checkDay(r.month(), r.day());
         settings.assertMonthWritable(e.month, r.reason());
-        settings.assertMonthWritable(r.month(), r.reason());
+        if (!e.month.equals(r.month())) settings.assertMonthWritable(r.month(), r.reason());
         String before = nameOf(e.userId) + " · " + e.amount + " · " + e.month + "-" + e.day + " · " + nz(e.note);
         if (me().isAdmin() && r.userId() != null) { rosterUserOr400(r.userId()); e.userId = r.userId(); }
         e.month = r.month(); e.day = r.day(); e.amount = r.amount(); e.note = nz(r.note());
@@ -152,7 +152,7 @@ public class BazarController extends Base {
         BoroBazar e = findOr404(BoroBazar.class, id);
         checkDay(r.month(), r.day());
         settings.assertMonthWritable(e.month, r.reason());
-        settings.assertMonthWritable(r.month(), r.reason());
+        if (!e.month.equals(r.month())) settings.assertMonthWritable(r.month(), r.reason());
         String before = describeBoro(e);
         apply(e, r); dao.save(e);
         audit.log("Boro bazar edit", "bazar", e.product + " · " + e.month, before,

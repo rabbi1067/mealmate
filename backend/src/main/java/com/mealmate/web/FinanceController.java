@@ -111,7 +111,7 @@ public class FinanceController extends Base {
         requireAdmin();
         RoomBill e = find(RoomBill.class, id);
         settings.assertMonthWritable(e.month, r.reason());
-        settings.assertMonthWritable(r.month(), r.reason());
+        if (!e.month.equals(r.month())) settings.assertMonthWritable(r.month(), r.reason());
         String before = label(e) + " · " + Views.roomBillTotal(e) + " · " + e.splitMode;
         applyBill(e, r); dao.save(e);
         audit.log("Room bill edit", "room", label(e) + " · " + e.month, before,

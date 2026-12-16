@@ -32,6 +32,57 @@ class ProductionRulesTest extends TestSupport {
 
     @Autowired JdbcTemplate jdbc;
 
+    @Test
+    void bazarAndRoomWritesAreCommittedBeforeSuccess() throws Exception {
+        openFixtureMonth("2027-10");
+        String auth = bearer(token(ADMIN));
+        long member = userId(MEMBER1);
+        assertAmountLifecycle(auth, "/api/bazar", "bazar_entries",
+                "{\"month\":\"2027-10\",\"userId\":" + member + ",\"day\":1,\"amount\":%d}");
+        assertAmountLifecycle(auth, "/api/boro-bazar", "boro_bazar",
+                "{\"month\":\"2027-10\",\"product\":\"Rice\",\"day\":1,\"amount\":%d}");
+        assertAmountLifecycle(auth, "/api/room/bills", "room_bills",
+                "{\"month\":\"2027-10\",\"type\":\"rent\",\"participantIds\":[" + member + "],\"amount\":%d}");
+    }
+
+    private void assertAmountLifecycle(String auth, String path, String table, String payload) throws Exception {
+        String added = mvc.perform(post(path).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(payload.formatted(120)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(added).path("entry").path("id").asLong();
+        String amountQuery = "select amount from " + table + " where id=?";
+        assertEquals(120.0, jdbc.queryForObject(amountQuery, Double.class, id));
+
+        mvc.perform(put(path + "/" + id).header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(payload.formatted(150)))
+                .andExpect(status().isOk());
+        assertEquals(150.0, jdbc.queryForObject(amountQuery, Double.class, id));
+
+        mvc.perform(delete(path + "/" + id).header("Authorization", auth))
+                .andExpect(status().isOk());
+        assertTrue(jdbc.queryForList(amountQuery, Double.class, id).isEmpty());
+    }
+
+    @Test
+    void repeatedMealCellWithinOneRequestUsesTheLatestValue() throws Exception {
+        openFixtureMonth("2027-10");
+        long member = userId(MEMBER1);
+        String auth = bearer(token(ADMIN));
+        mvc.perform(put("/api/meals/day").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"month\":\"2027-10\",\"day\":2,\"entries\":[{\"userId\":" + member
+                                + ",\"value\":1},{\"userId\":" + member + ",\"value\":1.25}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(2));
+        String valueQuery = "select meal_value from meal_entries where month_key='2027-10' and day_no=2 and user_id=?";
+        assertEquals(1.25, jdbc.queryForObject(valueQuery, Double.class, member));
+
+        mvc.perform(put("/api/meals/day").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"month\":\"2027-10\",\"day\":2,\"entries\":[{\"userId\":" + member + ",\"value\":0}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.changed").value(1));
+        assertEquals(0.0, jdbc.queryForObject(valueQuery, Double.class, member));
+    }
+
     private JsonNode createUser(String sup, String name, String email, String role) throws Exception {
         String body = mvc.perform(post("/api/users").header("Authorization", bearer(sup))
                         .contentType(MediaType.APPLICATION_JSON)

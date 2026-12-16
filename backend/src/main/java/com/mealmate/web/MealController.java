@@ -101,11 +101,16 @@ public class MealController extends Base {
         settings.assertMonthWritable(r.month(), r.reason());
         // Pre-validate every target so an OFF user rejects the whole request
         // before anything is written (no partial day update).
-        for (Dtos.MealEntryInput in : r.entries()) { checkValue(in.value()); mealSheetUserOr403(in.userId()); }
+        Map<Long, AppUser> targets = new LinkedHashMap<>();
+        for (Dtos.MealEntryInput in : r.entries()) {
+            checkValue(in.value());
+            targets.computeIfAbsent(in.userId(), this::mealSheetUserOr403);
+        }
+        var existing = existingMeals(r.month(), r.day(), r.day(), targets.keySet());
         int changed = 0;
         Set<Long> changedUsers = new LinkedHashSet<>();
         for (Dtos.MealEntryInput in : r.entries())
-            if (setMeal(r.month(), r.day(), in.userId(), in.value(), r.reason())) {
+            if (setMeal(existing, r.month(), r.day(), targets.get(in.userId()), in.value(), r.reason())) {
                 changed++; changedUsers.add(in.userId());
             }
         if (changed > 0) notifyMealChange(actor, r.month(),
@@ -121,33 +126,33 @@ public class MealController extends Base {
         if (r.fromDay() > r.toDay()) throw ApiException.bad("fromDay must be <= toDay.");
         checkDay(r.month(), r.fromDay()); checkDay(r.month(), r.toDay());
         settings.assertMonthWritable(r.month(), r.reason());
-        List<Long> userIds;
+        List<AppUser> targets;
         if (Boolean.TRUE.equals(r.all())) {
             // Apply-all = meal-sheet roster only (ON, active, not deleted).
             // OFF users with historical data stay visible in calc, but are
             // never written by apply-all.
-            userIds = dao.all(AppUser.class).stream()
+            targets = dao.all(AppUser.class).stream()
                     .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status)
                             && Boolean.TRUE.equals(u.mealSheetEnabled))
-                    .map(u -> u.id).toList();
+                    .toList();
         } else {
             if (r.userIds() == null || r.userIds().isEmpty())
                 throw ApiException.bad("Provide userIds or all=true.");
-            userIds = r.userIds();
-            userIds.forEach(this::mealSheetUserOr403); // reject whole request if any OFF
+            targets = r.userIds().stream().map(this::mealSheetUserOr403).toList();
         }
+        var existing = existingMeals(r.month(), r.fromDay(), r.toDay(), targets.stream().map(u -> u.id).distinct().toList());
         int changed = 0;
         Set<Long> changedUsers = new LinkedHashSet<>();
-        for (Long uid : userIds)
+        for (AppUser target : targets)
             for (int d = r.fromDay(); d <= r.toDay(); d++)
-                if (setMeal(r.month(), d, uid, r.value(), r.reason())) {
-                    changed++; changedUsers.add(uid);
+                if (setMeal(existing, r.month(), d, target, r.value(), r.reason())) {
+                    changed++; changedUsers.add(target.id);
                 }
         // One summarized bell notification for the whole apply-all/range fill.
         if (changed > 0) notifyMealChange(actor, r.month(),
                 AdminNotificationService.rangeLabel(r.month(), r.fromDay(), r.toDay()),
                 changedUsers.size(), changed);
-        return Views.map("ok", true, "changed", changed, "users", userIds.size());
+        return Views.map("ok", true, "changed", changed, "users", targets.size());
     }
 
     /** One bell notification per meal action to all admins except the actor. */
@@ -176,13 +181,27 @@ public class MealController extends Base {
         return u;
     }
 
-    private boolean setMeal(String month, int day, Long userId, double value, String reason) {
-        AppUser target = mealSheetUserOr403(userId);
-        MealEntry e = dao.one(MealEntry.class,
-                "select e from MealEntry e where e.month=?1 and e.day=?2 and e.userId=?3", month, day, userId);
+    private record MealCell(Long userId, int day) {}
+
+    private Map<MealCell, MealEntry> existingMeals(String month, int fromDay, int toDay, Collection<Long> userIds) {
+        Map<MealCell, MealEntry> existing = new HashMap<>();
+        if (userIds.isEmpty()) return existing;
+        dao.query(MealEntry.class, "select e from MealEntry e where e.month=?1 and e.day between ?2 and ?3 "
+                        + "and e.userId in ?4", month, fromDay, toDay, userIds)
+                .forEach(entry -> existing.put(new MealCell(entry.userId, entry.day), entry));
+        return existing;
+    }
+
+    private boolean setMeal(Map<MealCell, MealEntry> existing, String month, int day, AppUser target,
+                            double value, String reason) {
+        MealCell cell = new MealCell(target.id, day);
+        MealEntry e = existing.get(cell);
         double before = e == null ? 0 : e.value;
         if (Math.abs(before - value) < 1e-9) return false;
-        if (e == null) { e = new MealEntry(); e.month = month; e.day = day; e.userId = userId; }
+        if (e == null) {
+            e = new MealEntry(); e.month = month; e.day = day; e.userId = target.id;
+            existing.put(cell, e);
+        }
         e.value = value;
         dao.save(e);
         audit.log(value == 0 ? "Meal delete" : (before == 0 ? "Meal add" : "Meal edit"), "meal",
