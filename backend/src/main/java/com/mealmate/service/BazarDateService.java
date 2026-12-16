@@ -39,15 +39,21 @@ public class BazarDateService {
     /** Effective duties for a month: own rows, or inherited (transient, clamped). */
     public List<BazarDate> effective(String month) {
         List<BazarDate> own = rows(month);
-        if (!own.isEmpty() || isExplicit(month)) return own;
-        YearMonth ym = YearMonth.parse(month);
-        for (int i = 1; i <= LOOKBACK_MONTHS; i++) {
-            String src = ym.minusMonths(i).toString();
-            List<BazarDate> srcRows = rows(src);
-            if (!srcRows.isEmpty()) return clampCopy(srcRows, month);
-            if (isExplicit(src)) return List.of(); // explicitly emptied: stop here
-        }
-        return List.of();
+        if (!own.isEmpty()) return own;
+
+        String earliest = YearMonth.parse(month).minusMonths(LOOKBACK_MONTHS).toString();
+        List<String> markers = dao.queryLimit(String.class,
+                "select s.key from AppSetting s where s.key between ?1 and ?2 order by s.key desc",
+                1, MARKER_PREFIX + earliest, MARKER_PREFIX + month);
+        // A marked month may have entries or may have been explicitly emptied.
+        String cutoff = markers.isEmpty() ? earliest : markers.getFirst().substring(MARKER_PREFIX.length());
+        if (cutoff.equals(month)) return own;
+
+        List<BazarDate> source = dao.query(BazarDate.class,
+                "select e from BazarDate e where e.month = (select max(src.month) from BazarDate src "
+                        + "where src.month >= ?1 and src.month < ?2) order by e.fromDay, e.id",
+                cutoff, month);
+        return clampCopy(source, month);
     }
 
     /**
