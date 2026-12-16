@@ -1,5 +1,10 @@
-// Bazar slip uploads, lightbox and download.
+// Bazar slip uploads, lazy images, lightbox and download.
 import { apiMutate } from '../api/bootstrap.js';
+import {
+  getCachedSlipImage,
+  invalidateSlipImage,
+  loadSlipImage,
+} from '../api/slip-images.js';
 import { av, ico } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { CUR, TODAY } from '../core/calendar.js';
@@ -14,6 +19,61 @@ import { S, SLIPS, cu, ids, isAdm, uf, uname } from '../state/store.js';
 export const sd = (ts) =>
   +new Date(ts).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(8);
 
+/* Cache key for an image request: changes whenever the slip is edited. */
+const slipVer = (x) => String((x && (x.ut || x.ts)) || '');
+
+/* Direct data URL (legacy/includeImage payload) or cached lazy image. */
+const slipSrc = (x) => {
+  const direct = safeImg(x.img);
+  if (direct) return direct;
+  if (x.hasImg === false) return '';
+  return safeImg(getCachedSlipImage(x.id, slipVer(x)));
+};
+
+let _slipImgsQueued = false;
+function observeSlipImages() {
+  if (typeof document === 'undefined') return;
+  const nodes = [...document.querySelectorAll('[data-slip-img]')];
+  if (!nodes.length) return;
+  const load = (el) => {
+    const id = +el.getAttribute('data-slip-img'),
+      v = el.getAttribute('data-slip-ver') || '';
+    if (!id) return;
+    loadSlipImage(id, v).then((src) => {
+      if (!src) return;
+      el.removeAttribute('data-slip-img');
+      el.removeAttribute('data-slip-ver');
+      el.innerHTML = `<img src="${esc(src)}" alt="">`;
+      if (S.lb === id) draw();
+    });
+  };
+  if (typeof IntersectionObserver === 'function') {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((en) => {
+          if (!en.isIntersecting) return;
+          io.unobserve(en.target);
+          load(en.target);
+        });
+      },
+      { rootMargin: '200px' },
+    );
+    nodes.forEach((n) => io.observe(n));
+  } else {
+    nodes.forEach(load);
+  }
+}
+function scheduleSlipImages() {
+  if (_slipImgsQueued) return;
+  _slipImgsQueued = true;
+  const run = () => {
+    _slipImgsQueued = false;
+    observeSlipImages();
+  };
+  if (typeof queueMicrotask === 'function') queueMicrotask(run);
+  else setTimeout(run, 0);
+}
+
 export function slipsList() {
   const m = S.month,
     q = (S.q.bazar || '').toLowerCase(),
@@ -22,14 +82,47 @@ export function slipsList() {
       (x) => x.m === m && !x.del && (!q || `${x.title} ${uname(x.u)}`.toLowerCase().includes(q)),
     ).sort((a, b) => b.ts - a.ts);
   if (!L.length) return `<div class="card es">${t('noslips')}</div>`;
-  return `<div class="slg">${L.map((x) => {
+  const html = `<div class="slg">${L.map((x) => {
     const ok = (isAdm() || x.u === me.id) && !locked(m);
-    return `<div class="card slc"><div class="slimg" data-a="lbo" data-id="${x.id}"><img src="${esc(safeImg(x.img))}" alt="${esc(x.title || t('slip'))}" loading="lazy"></div><div class="slb"><div class="slt">${x.title ? esc(x.title) : `<span class="mu">${t('untitled')}</span>`}</div><div class="slm">${av(uf(x.u))}<div><div>${esc(uname(x.u))}</div><div class="mu sm">${bn(dOnly(x.ts))} · ${fmtTm(x.ts)}${x.ut ? ' · ' + t('edited') : ''}</div></div></div>${ok ? `<div class="sla">${ico('sledit', x.id, t('edit'), '✎')}${ico('sldel', x.id, t('delete'), '✕')}</div>` : ''}</div></div>`;
+    const src = slipSrc(x);
+    const waiting = !src && x.hasImg === true;
+    const media = src
+      ? `<img src="${esc(src)}" alt="${esc(x.title || t('slip'))}" loading="lazy">`
+      : waiting
+        ? `<span class="spin" aria-hidden="true" style="width:22px;height:22px;border-width:2.5px"></span>`
+        : `<span class="mu sm">${t('slipph')}</span>`;
+    return `<div class="card slc"><div class="slimg" data-a="lbo" data-id="${x.id}" ${waiting ? `data-slip-img="${x.id}" data-slip-ver="${esc(slipVer(x))}"` : ''}>${media}</div><div class="slb"><div class="slt">${x.title ? esc(x.title) : `<span class="mu">${t('untitled')}</span>`}</div><div class="slm">${av(uf(x.u))}<div><div>${esc(uname(x.u))}</div><div class="mu sm">${bn(dOnly(x.ts))} · ${fmtTm(x.ts)}${x.ut ? ' · ' + t('edited') : ''}</div></div></div>${ok ? `<div class="sla">${ico('sledit', x.id, t('edit'), '\u270e')}${ico('sldel', x.id, t('delete'), '\u2715')}</div>` : ''}</div></div>`;
   }).join('')}</div>`;
+  scheduleSlipImages();
+  return html;
 }
 
 export function slipPre() {
   return `<div class="slp"><div id="slpv" class="slpv">${S.modal.img ? `<img src="${esc(safeImg(S.modal.img))}" alt="">` : `<span class="mu">${t('slipph')}</span>`}</div><button type="button" class="btn g s" data-a="pick2">${t('uphoto')}</button><input id="sf" type="file" accept="image/png,image/jpeg,image/webp" hidden><div class="mu sm">${t('phint5')}</div></div>`;
+}
+
+/* Edit preview: S.modal.img is undefined (keep existing), '' (clear) or a new data URL. */
+function slipEditPre(x) {
+  const chosen = S.modal ? S.modal.img : undefined;
+  const cleared = chosen === '';
+  const src = cleared
+    ? ''
+    : safeImg(typeof chosen === 'string' ? chosen : '') ||
+      safeImg(x.img) ||
+      safeImg(getCachedSlipImage(x.id, slipVer(x)));
+  if (!cleared && !src && x.hasImg !== false) {
+    loadSlipImage(x.id, slipVer(x)).then((d) => {
+      if (!d || !S.modal || S.modal.slipId !== x.id || S.modal.img !== undefined) return;
+      const pv = g('slpv');
+      if (pv) pv.innerHTML = `<img src="${esc(d)}" alt="">`;
+      const rb = g('slipclear');
+      if (rb) rb.disabled = false;
+    });
+  }
+  const has = !cleared && (!!src || x.hasImg === true);
+  return `<div class="slp"><div id="slpv" class="slpv">${
+    src ? `<img src="${esc(src)}" alt="">` : `<span class="mu">${t('slipph')}</span>`
+  }</div><div class="slpact"><button type="button" class="btn g s" data-a="pick2">${t('uphoto')}</button><button type="button" id="slipclear" class="btn g s" style="color:var(--bd)" data-a="slipclear" ${has ? '' : 'disabled'}>${t('rphoto')}</button></div><input id="sf" type="file" accept="image/png,image/jpeg,image/webp" hidden><div class="mu sm">${t('phint5')}</div></div>`;
 }
 
 export function openSlip(id) {
@@ -40,11 +133,12 @@ export function openSlip(id) {
   if (x && !isAdm() && x.u !== S.user) return toast(t('deny'));
   S.modal = {
     dm: 1,
+    slipId: x ? x.id : 0,
     title: x ? t('edit') : t('slipup'),
     msg: x
       ? `${t('dt')}: ${bn(dOnly(x.ts))} · ${fmtTm(x.ts)}`
       : `${t('dtauto')}: ${fdl(CUR, TODAY)} · ${fmtTm(Date.now())}`,
-    pre: x ? null : slipPre,
+    pre: x ? () => slipEditPre(x) : slipPre,
     f: [{ k: 'ti', l: t('stitle'), v: x ? x.title : '', full: 1 }],
     focus: 'ti',
     fn: (v) => {
@@ -54,34 +148,48 @@ export function openSlip(id) {
       if (!rl()) return t('rl');
       let created;
       if (x) {
-        const bf = x.title || '—';
+        const bf = x.title || '-';
+        const imgChange = S.modal.img !== undefined;
         x.title = ti;
         x.ut = Date.now();
+        if (imgChange) {
+          x.img = S.modal.img;
+          x.hasImg = !!S.modal.img;
+          invalidateSlipImage(x.id);
+        }
         log(
           'Slip edit',
           `${ti || 'Untitled'} · ${uname(x.u)}`,
           null,
-          `Title: ${bf}`,
-          `Title: ${ti || '—'}`,
+          `Title: ${bf}${imgChange ? (S.modal.img ? ' · Photo: replaced' : ' · Photo: removed') : ''}`,
+          `Title: ${ti || '-'}${imgChange ? (S.modal.img ? ' · Photo: set' : ' · Photo: removed') : ''}`,
         );
       } else {
-        created = { id: ++ids.slip, m, u: S.user, title: ti, img: S.modal.img, ts: Date.now() };
+        created = {
+          id: ++ids.slip,
+          m,
+          u: S.user,
+          title: ti,
+          img: S.modal.img,
+          hasImg: true,
+          ts: Date.now(),
+        };
         SLIPS.push(created);
         log(
           'Slip upload',
           `${ti || 'Untitled'} · ${uname(S.user)} · ${fd(m, TODAY)}`,
           null,
-          '—',
+          '-',
           'Image attached',
         );
       }
+      const body = { month: m, userId: x ? x.u : S.user, day: TODAY, title: ti };
+      if (!x) body.imageData = S.modal.img;
+      else if (S.modal.img !== undefined) body.imageData = S.modal.img;
       apiMutate(x ? '/api/slips/' + x.id : '/api/slips', {
         method: x ? 'PUT' : 'POST',
         created,
-        body: Object.assign(
-          { month: m, userId: x ? x.u : S.user, day: TODAY, title: ti },
-          x ? {} : { imageData: S.modal.img },
-        ),
+        body,
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));
     },
@@ -91,7 +199,8 @@ export function openSlip(id) {
 
 export function setSlip(f) {
   const pe = (m) => {
-    g('me').textContent = m;
+    const e = g('me');
+    if (e) e.textContent = m;
     toast(m, 'err');
   };
   if (!f) return;
@@ -110,8 +219,12 @@ export function setSlip(f) {
       x.fillRect(0, 0, c.width, c.height);
       x.drawImage(im, 0, 0, c.width, c.height);
       S.modal.img = c.toDataURL('image/jpeg', 0.82);
-      g('slpv').innerHTML = `<img src="${esc(safeImg(S.modal.img))}" alt="">`;
-      g('me').textContent = '';
+      const pv = g('slpv');
+      if (pv) pv.innerHTML = `<img src="${esc(safeImg(S.modal.img))}" alt="">`;
+      const rb = g('slipclear');
+      if (rb) rb.disabled = false;
+      const me = g('me');
+      if (me) me.textContent = '';
     };
     im.onerror = () => pe(t('picbad'));
     im.src = r.result;
@@ -123,22 +236,41 @@ export function lbV() {
   if (!S.lb) return '';
   const x = SLIPS.find((z) => z.id === S.lb);
   if (!x) return '';
-  return `<div class="lbo" data-a="lbx"><div class="lbw"><div class="lbh"><div><b>${x.title ? esc(x.title) : t('slip')}</b><div class="mu sm">${esc(uname(x.u))} · ${bn(dOnly(x.ts))} · ${fmtTm(x.ts)}</div></div><span class="hr"><button class="btn g s" data-a="lbd" data-id="${x.id}">⬇ ${t('dl').replace('PDF', '').trim() || 'Download'}</button><button class="btn g s" data-a="lbx2" aria-label="Close">✕</button></span></div><div class="lbi"><img src="${esc(safeImg(x.img))}" alt=""></div></div></div>`;
+  const src = slipSrc(x);
+  if (!src && x.hasImg === true) {
+    loadSlipImage(x.id, slipVer(x)).then((d) => {
+      if (d && S.lb === x.id) draw();
+    });
+  }
+  return `<div class="lbo" data-a="lbx"><div class="lbw"><div class="lbh"><div><b>${x.title ? esc(x.title) : t('slip')}</b><div class="mu sm">${esc(uname(x.u))} · ${bn(dOnly(x.ts))} · ${fmtTm(x.ts)}</div></div><span class="hr"><button class="btn g s" data-a="lbd" data-id="${x.id}">\u2b07 ${t('dl').replace('PDF', '').trim() || 'Download'}</button><button class="btn g s" data-a="lbx2" aria-label="Close">\u2715</button></span></div><div class="lbi">${src ? `<img src="${esc(src)}" alt="">` : `<span class="mu sm">${t('slipph')}</span>`}</div></div></div>`;
 }
 
 export async function dlSlip(id) {
   const x = SLIPS.find((z) => z.id === id);
   if (!x) return;
   try {
-    const [hd, b] = x.img.split(','),
-      svg = hd.includes('svg'),
-      raw = svg ? decodeURIComponent(b) : atob(b),
-      arr = svg ? new TextEncoder().encode(raw) : Uint8Array.from(raw, (c) => c.charCodeAt(0));
+    let img = slipSrc(x);
+    if (!img && x.hasImg !== false) img = safeImg(await loadSlipImage(x.id, slipVer(x)));
+    const m = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i.exec(img || '');
+    if (!m) {
+      toast(t('pdfno'));
+      return;
+    }
+    const fmt = m[1].toLowerCase() === 'jpg' ? 'jpeg' : m[1].toLowerCase();
+    const ext = fmt === 'jpeg' ? 'jpg' : fmt;
+    const raw = atob(m[2]);
+    const arr = Uint8Array.from(raw, (c) => c.charCodeAt(0));
     await S.dl.save({
-      filename: `MealMate-slip-${x.id}.${svg ? 'svg' : 'jpg'}`,
-      data: new Blob([arr], { type: svg ? 'image/svg+xml' : 'image/jpeg' }),
+      filename: `MealMate-slip-${x.id}.${ext}`,
+      data: new Blob([arr], { type: 'image/' + fmt }),
     });
-    log('Slip download', `${x.title || 'Untitled'} · ${uname(x.u)}`, null, '—', 'Downloaded');
+    log(
+      'Slip download',
+      `${x.title || 'Untitled'} · ${uname(x.u)}`,
+      null,
+      '-',
+      'Downloaded',
+    );
     toast(t('pdfok'));
   } catch (e) {
     if (!e || e.code !== 'declined') toast(t('pdfno'));

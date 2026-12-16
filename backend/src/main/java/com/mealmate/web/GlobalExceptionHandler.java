@@ -1,7 +1,9 @@
 package com.mealmate.web;
 
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -9,6 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -36,6 +39,29 @@ public class GlobalExceptionHandler {
         e.getBindingResult().getFieldErrors().forEach(f -> fields.putIfAbsent(f.getField(),
                 f.getDefaultMessage() == null ? "Invalid value." : f.getDefaultMessage()));
         return ResponseEntity.badRequest().body(body("VALIDATION_ERROR", "Please fix the highlighted fields.", fields));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    ResponseEntity<Map<String, Object>> constraint(ConstraintViolationException e) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        e.getConstraintViolations().forEach(v -> {
+            String path = v.getPropertyPath() == null ? "" : v.getPropertyPath().toString();
+            String name = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+            if (name.isBlank()) name = "request";
+            fields.putIfAbsent(name, v.getMessage() == null ? "Invalid value." : v.getMessage());
+        });
+        return ResponseEntity.badRequest().body(body("VALIDATION_ERROR", "Please fix the highlighted fields.", fields));
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ResponseEntity<Map<String, Object>> methodValidation(HandlerMethodValidationException e) {
+        return ResponseEntity.badRequest().body(body("VALIDATION_ERROR", "Please fix the highlighted fields.", null));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Map<String, Object>> integrity(DataIntegrityViolationException e) {
+        log.warn("Data integrity violation: {}", e.getMostSpecificCause().getClass().getSimpleName());
+        return ResponseEntity.badRequest().body(body("VALIDATION_ERROR", "Invalid or conflicting data.", null));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,

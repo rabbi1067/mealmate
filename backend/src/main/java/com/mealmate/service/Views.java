@@ -61,7 +61,8 @@ public final class Views {
     public static Map<String, Object> slip(Slip e, boolean includeImage) {
         Map<String, Object> m = map("id", e.id, "userId", e.userId, "month", e.month, "day", e.day,
                 "title", e.title, "amount", e.amount, "note", e.note,
-                "hasImage", e.imageData != null && !e.imageData.isBlank());
+                "hasImage", e.imageData != null && !e.imageData.isBlank(),
+                "createdAt", e.createdAt, "updatedAt", e.updatedAt);
         if (includeImage) m.put("imageData", e.imageData);
         return m;
     }

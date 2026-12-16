@@ -9,6 +9,8 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Key/value settings + the month-lock rule from the UI (closeDay grace period). */
@@ -39,9 +41,21 @@ public class SettingsService {
         catch (Exception e) { return 1; }
     }
     public Map<String, Object> view() {
-        return Views.map("emailReminders", emailRemindersEnabled(),
-                "bazarEmailReminders", emailRemindersEnabled(),
-                "budget", budget(), "closeDay", closeDay());
+        List<AppSetting> rows = dao.all(AppSetting.class);
+        Map<String, String> vals = new HashMap<>();
+        for (AppSetting s : rows) {
+            if (s.key != null && s.value != null) vals.put(s.key, s.value);
+        }
+        boolean emailReminders = "true".equalsIgnoreCase(vals.getOrDefault(EMAIL_REMINDERS, "false"));
+        double budget;
+        try { budget = Double.parseDouble(vals.getOrDefault(BUDGET, "0")); }
+        catch (Exception e) { budget = 0; }
+        int closeDay;
+        try { closeDay = Math.min(28, Math.max(1, Integer.parseInt(vals.getOrDefault(CLOSE_DAY, "1")))); }
+        catch (Exception e) { closeDay = 1; }
+        return Views.map("emailReminders", emailReminders,
+                "bazarEmailReminders", emailReminders,
+                "budget", budget, "closeDay", closeDay);
     }
 
     /**

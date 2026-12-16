@@ -281,6 +281,15 @@ public class BazarController extends Base {
                 .stream().map(e -> Views.slip(e, img)).toList());
     }
 
+    /** Lazy image fetch for a slip card/lightbox; members only their own slips, admins any. */
+    @GetMapping("/slips/{id}/image")
+    @Transactional(readOnly = true)
+    public Map<String, Object> slipImage(@PathVariable Long id) {
+        Slip e = ownOrAdmin(Slip.class, id);
+        if (e.imageData == null || e.imageData.isBlank()) throw ApiException.notFound("Slip image");
+        return Views.map("id", e.id, "imageData", e.imageData);
+    }
+
     @PostMapping("/slips")
     public Map<String, Object> addSlip(@Valid @RequestBody Dtos.SlipRequest r) {
         AuthPrincipal me = me();
@@ -319,12 +328,21 @@ public class BazarController extends Base {
 
     private void applySlip(Slip e, Dtos.SlipRequest r) {
         if (r.day() != null) checkDay(r.month(), r.day());
-        if (r.imageData() != null && !r.imageData().isBlank()) {
-            if (!r.imageData().startsWith("data:image/"))
-                throw ApiException.bad("imageData must be an image data URL.");
-            if (r.imageData().length() > MAX_SLIP_IMAGE_CHARS)
-                throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Slip image is too large (max about 2 MB).");
-            e.imageData = r.imageData();
+        // imageData semantics: null/absent preserves the existing image (title-only
+        // edits), an explicit empty string clears it, otherwise it must be a valid
+        // raster data URL within the size cap.
+        String img = r.imageData();
+        if (img != null) {
+            img = img.trim();
+            if (img.isEmpty()) {
+                e.imageData = null;
+            } else {
+                if (img.length() > MAX_SLIP_IMAGE_CHARS)
+                    throw new ApiException(413, "PAYLOAD_TOO_LARGE", "Slip image is too large (max about 2 MB).");
+                if (!IMAGE_DATA_URL.matcher(img).matches())
+                    throw ApiException.bad("imageData must be a PNG, JPEG or WebP base64 data URL.");
+                e.imageData = img;
+            }
         }
         e.month = r.month(); e.day = r.day(); e.title = nz(r.title());
         e.amount = r.amount(); e.note = nz(r.note());

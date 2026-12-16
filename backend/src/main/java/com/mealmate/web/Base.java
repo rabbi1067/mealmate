@@ -7,9 +7,13 @@ import com.mealmate.service.Views;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Clock;
+import java.util.regex.Pattern;
 
 /** Shared controller guards. */
 abstract class Base {
+    /** Inline raster image data URL allowed for slip images and profile photos. */
+    protected static final Pattern IMAGE_DATA_URL =
+            Pattern.compile("^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/]+={0,2}$");
     protected final Dao dao;
     @Autowired protected Clock clock; // Asia/Dhaka server clock (ClockConfig)
     protected Base(Dao dao) { this.dao = dao; }
@@ -30,6 +34,7 @@ abstract class Base {
     protected AppUser rosterUserOr400(Long id) {
         AppUser u = userOr404(id);
         if ("pending".equals(u.status)) throw ApiException.bad("Pending users cannot be added to the meal sheet.");
+        if ("blocked".equals(u.status)) throw ApiException.bad("Blocked users cannot be added to the meal sheet.");
         return u;
     }
     protected String monthOrCurrent(String month) {

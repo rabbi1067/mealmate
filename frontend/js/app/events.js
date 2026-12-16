@@ -384,6 +384,11 @@ export function registerEvents() {
         },
         lbd: () => dlSlip(id),
         pick2: () => g('sf').click(),
+        slipclear: () => {
+          if (!S.modal) return;
+          S.modal.img = '';
+          draw();
+        },
         wfadd: () => openWifi(),
         wfedit: () => openWifi(id),
         wfdel: () => {

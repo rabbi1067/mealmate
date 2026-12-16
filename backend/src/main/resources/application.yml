@@ -76,6 +76,8 @@ management:
       enabled: false # mail is optional; SMTP must not fail Render health checks
 mealmate:
   jwt-secret: ${JWT_SECRET:}
+  jwt-access-minutes: ${JWT_ACCESS_MINUTES:15}
+  jwt-refresh-days: ${JWT_REFRESH_DAYS:7}
   frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173,http://localhost:3000}
   admin: # first-run bootstrap Super Admin (only when no users exist)
     name: ${ADMIN_NAME:}

@@ -2,6 +2,7 @@
 // Server-truth only — an empty/absent collection means EMPTY, never a
 // local fallback. Every mutation re-bootstraps so the UI shows server truth.
 import { apiFetch, sessionVersion } from './client.js';
+import { clearSlipImages, invalidateSlipImage } from './slip-images.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import {
@@ -31,6 +32,7 @@ const _clearedNotes = new Set();
    Collections are declared further down; this only runs after they exist. */
 export function clearApiData() {
   clearBootstrapCache();
+  clearSlipImages();
   _clearedNotes.clear();
   U.length = 0;
   Object.keys(MEALS).forEach((k) => delete MEALS[k]);
@@ -243,14 +245,25 @@ export function applyBootstrap(d) {
   );
   slice(
     SLIPS,
-    _arr(d.slips).map((x) => ({
-      id: x.id,
-      u: x.userId,
-      m: x.month || m,
-      title: _str(x.title),
-      img: _str(x.img || x.imageData),
-      ts: _ts(x.ts || x.createdAt),
-    })),
+    _arr(d.slips).map((x) => {
+      const direct = _str(x.img || x.imageData);
+      const hasImage =
+        x.hasImage !== undefined ? !!x.hasImage : !!direct;
+      if (x.id != null && x.hasImage === false) invalidateSlipImage(x.id);
+      return {
+        id: x.id,
+        u: x.userId,
+        m: x.month || m,
+        d: x.day != null ? _day(x.day) : undefined,
+        title: _str(x.title),
+        amt: +x.amount || 0,
+        note: _str(x.note),
+        img: direct,
+        hasImg: hasImage || !!direct,
+        ts: _ts(x.ts || x.createdAt),
+        ut: x.updatedAt ? _ts(x.updatedAt) : 0,
+      };
+    }),
   );
   SRV.month = m;
   SRV.dashboard = _obj(d.dashboard) ? d.dashboard : null;

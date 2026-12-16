@@ -84,11 +84,16 @@ public class CalcService {
     }
 
     public Map<String, Object> room(String month) {
+        return room(month, dao.all(AppUser.class));
+    }
+
+    /** Same as {@link #room(String)} but reuses already-loaded users (bootstrap). */
+    public Map<String, Object> room(String month, List<AppUser> allUsers) {
         Views.parseMonth(month);
         List<RoomBill> bills = dao.query(RoomBill.class,
                 "select e from RoomBill e where e.month=?1 order by e.id", month);
         List<RoomPayment> pays = dao.query(RoomPayment.class, "select e from RoomPayment e where e.month=?1", month);
-        List<AppUser> active = dao.all(AppUser.class).stream()
+        List<AppUser> active = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status) && Boolean.TRUE.equals(u.mealSheetEnabled))
                 .toList();
 

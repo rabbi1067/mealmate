@@ -86,7 +86,7 @@ public class UserController extends Base {
         if (r.pic() != null) {
             String p = r.pic().trim();
             if (p.isEmpty()) u.photoData = null;
-            else if (p.startsWith("data:image/")) u.photoData = p;
+            else if (p.length() <= 350000 && IMAGE_DATA_URL.matcher(p).matches()) u.photoData = p;
             else throw ApiException.bad("Invalid profile photo format.");
         }
         if (me.isSuper()) {
@@ -101,8 +101,9 @@ public class UserController extends Base {
             if (r.mealSheetEnabled() != null) u.mealSheetEnabled = r.mealSheetEnabled();
         }
         dao.save(u);
-        // Blocking / demoting / re-emailing must kill existing sessions at once
-        // (refresh tokens revoked; access tokens expire within 15 minutes).
+        // Blocking / demoting / re-emailing must kill existing sessions at once:
+        // refresh tokens are revoked here and JwtFilter re-validates every access
+        // token against the live user row (status/role/email) on each request.
         if (!oldStatus.equals(u.status) || !oldRole.equals(u.role) || !oldEmail.equals(u.email))
             dao.update("update RefreshToken t set t.revoked=true where t.userId=?1", u.id);
         audit.log(self ? "Profile edit" : "User edit", "user", u.name, before, describe(u), r.reason(), null);
@@ -120,7 +121,8 @@ public class UserController extends Base {
         if (me.isManager() && !"member".equals(u.role))
             throw ApiException.forbidden("Managers can only delete members.");
         String cur = Views.currentMonth(clock);
-        long data = count("MealEntry", id, cur) + count("BazarEntry", id, cur) + count("Payment", id, cur);
+        long data = count("MealEntry", id, cur) + count("BazarEntry", id, cur) + count("Payment", id, cur)
+                + count("Slip", id, cur) + count("RoomPayment", id, cur);
         if (data > 0) throw ApiException.conflict(
                 "Cannot delete: this user has data in the running month. Block the account instead.");
         String before = describe(u);
@@ -178,6 +180,8 @@ public class UserController extends Base {
     public Map<String, Object> mealSheet(@PathVariable Long id, @Valid @RequestBody Dtos.MealSheetRequest r) {
         requireAdmin();
         AppUser u = userOr404(id);
+        if (me().isManager() && !"member".equals(u.role))
+            throw ApiException.forbidden("Managers can only manage members.");
         boolean before = Boolean.TRUE.equals(u.mealSheetEnabled);
         u.mealSheetEnabled = r.enabled();
         dao.save(u);

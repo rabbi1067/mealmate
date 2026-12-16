@@ -132,16 +132,31 @@ public class MailService {
     }
 
     public boolean sendPasswordReset(AppUser u, String code) {
+        return sendPasswordReset(u.name, u.email, code);
+    }
+
+    public boolean sendPasswordReset(String name, String email, String code) {
         String subject = BRAND + " | Password reset code";
-        String text = headerText() + "Hello " + u.name + ",\n\nYour MealMate password reset code is: " + code
+        String text = headerText() + "Hello " + name + ",\n\nYour MealMate password reset code is: " + code
                 + "\nIt expires in 15 minutes. If you did not request this, ignore this email.\n"
                 + footerText();
         String html = wrapHtml(logoUrl, "Password reset",
-                "<p style=\"margin:0 0 12px\">Hello <b>" + esc(u.name) + "</b>, your reset code is:</p>"
+                "<p style=\"margin:0 0 12px\">Hello <b>" + esc(name) + "</b>, your reset code is:</p>"
                 + "<p style=\"font-size:28px;letter-spacing:4px;margin:0 0 12px;color:" + GREEN + "\"><b>"
                 + esc(code) + "</b></p>"
                 + "<p style=\"margin:0\">It expires in 15 minutes. If you did not request this, ignore this email.</p>");
-        return send(u.email, subject, text, html);
+        return send(email, subject, text, html);
+    }
+
+    /** Async reset mail: forgot-password never blocks on SMTP. */
+    @Async
+    public void sendPasswordResetAsync(String name, String email, String code) {
+        try {
+            boolean sent = sendPasswordReset(name, email, code);
+            if (!sent) log.info("Password reset email skipped or failed");
+        } catch (Exception e) {
+            log.error("Password reset email failed: {}", e.getClass().getSimpleName());
+        }
     }
 
     // ---------- branded templates (static so tests can render without SMTP) ----------

@@ -9,8 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -54,7 +57,8 @@ public class MiscController extends Base {
         AuthPrincipal me = me();
         List<Notification> list = dao.queryLimit(Notification.class,
                 "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
-        long unread = list.stream().filter(n -> n.readAt == null).count();
+        long unread = dao.count(
+                "select count(n) from Notification n where n.userId=?1 and n.readAt is null", me.id());
         return Views.map("notifications", list.stream().limit(100).map(Views::notification).toList(),
                 "unread", unread);
     }
@@ -86,20 +90,56 @@ public class MiscController extends Base {
                                             @RequestParam(required = false) Integer limit) {
         AuthPrincipal me = me();
         int lim = limit == null ? 200 : Math.min(1000, Math.max(1, limit));
-        List<ActivityLog> all = dao.query(ActivityLog.class,
-                "select e from ActivityLog e order by e.id desc");
-        List<Map<String, Object>> out = all.stream()
-                .filter(e -> AuditService.visibleTo(e, me))
-                .filter(e -> month == null || month.equals(e.month))
-                .filter(e -> module == null || module.equals(e.module))
-                .filter(e -> actorId == null || actorId.equals(e.actorId))
-                .filter(e -> q == null || q.isBlank()
-                        || (e.action + " " + e.target + " " + e.actorName).toLowerCase().contains(q.toLowerCase()))
-                .limit(lim)
-                .map(e -> Views.activity(e, me))
-                .toList();
+        List<Map<String, Object>> out = queryActivityLogs(me, month, module, actorId, q, lim);
         // count is of the VISIBLE, filtered list only — never leaks hidden entries
         return Views.map("activityLogs", out, "count", out.size());
+    }
+
+    /** Visibility + every filter run in SQL so hidden rows never reach memory
+     *  and the LIMIT applies to the already-scoped result set. */
+    private List<Map<String, Object>> queryActivityLogs(AuthPrincipal me, String month, String module,
+                                                        Long actorId, String q, int lim) {
+        StringBuilder jpql = new StringBuilder("select e from ActivityLog e where 1=1");
+        List<Object> params = new ArrayList<>();
+        int n = 1;
+        Set<String> mods = AuditService.visibleModules(me);
+        if (mods != null) {
+            params.add(me.id());
+            jpql.append(" and (e.actorId=?").append(n++).append(" or e.module in (");
+            boolean first = true;
+            for (String mod : new TreeSet<>(mods)) {
+                if (!first) jpql.append(",");
+                first = false;
+                jpql.append("?").append(n++);
+                params.add(mod);
+            }
+            jpql.append("))");
+        }
+        if (month != null && !month.isBlank()) {
+            jpql.append(" and e.month=?").append(n++);
+            params.add(month);
+        }
+        if (module != null && !module.isBlank()) {
+            jpql.append(" and e.module=?").append(n++);
+            params.add(module);
+        }
+        if (actorId != null) {
+            jpql.append(" and e.actorId=?").append(n++);
+            params.add(actorId);
+        }
+        if (q != null && !q.isBlank()) {
+            String like = "%" + q.trim().toLowerCase() + "%";
+            jpql.append(" and (lower(e.action) like ?").append(n++);
+            params.add(like);
+            jpql.append(" or lower(e.target) like ?").append(n++);
+            params.add(like);
+            jpql.append(" or lower(e.actorName) like ?").append(n++);
+            params.add(like);
+            jpql.append(")");
+        }
+        jpql.append(" order by e.id desc");
+        return dao.queryLimit(ActivityLog.class, jpql.toString(), lim, params.toArray())
+                .stream().map(e -> Views.activity(e, me)).toList();
     }
 
     // ---------- settings ----------
@@ -197,16 +237,15 @@ public class MiscController extends Base {
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
         List<Notification> notifs = dao.queryLimit(Notification.class,
                 "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
-        List<Map<String, Object>> logs = dao.queryLimit(ActivityLog.class,
-                        "select e from ActivityLog e order by e.id desc", 500).stream()
-                .filter(e -> AuditService.visibleTo(e, me)).limit(200)
-                .map(e -> Views.activity(e, me)).toList();
+        List<Map<String, Object>> logs = queryActivityLogs(me, null, null, null, null, 200);
         List<Map<String, Object>> slips = dao.query(Object[].class,
                         "select e.id, e.userId, e.month, e.day, e.title, e.amount, e.note, "
-                                + "(case when e.imageData is not null and e.imageData <> '' then true else false end) "
+                                + "(case when e.imageData is not null and e.imageData <> '' then true else false end), "
+                                + "e.createdAt, e.updatedAt "
                                 + "from Slip e where e.month=?1 order by e.id desc", m).stream()
                 .map(r -> Views.map("id", r[0], "userId", r[1], "month", r[2], "day", r[3],
-                        "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7])))
+                        "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7]),
+                        "createdAt", r[8], "updatedAt", r[9]))
                 .toList();
 
         Map<String, Object> out = Views.map(
@@ -223,7 +262,7 @@ public class MiscController extends Base {
                 "bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList(),
                 "slips", slips,
                 "wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList(),
-                "room", calc.room(m),
+                "room", calc.room(m, allUsers),
                 "notifications", notifs.stream().limit(100).map(Views::notification).toList(),
                 "activityLogs", logs,
                 "settings", settings.view(),
@@ -234,7 +273,7 @@ public class MiscController extends Base {
     }
     private String bootstrapRevision(AuthPrincipal actor, String month, long version) {
         return bootInstance + ":" + actor.id() + ":" + actor.role() + ":" + month
-                + ":" + version + ":" + (clock.millis() / 15_000);
+                + ":" + version;
     }
 
 }

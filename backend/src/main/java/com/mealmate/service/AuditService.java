@@ -47,17 +47,16 @@ public class AuditService {
         AuthPrincipal p = AuthPrincipal.current();
         ActivityLog e = new ActivityLog();
         e.recordId = recordId;
-        if (p != null) { e.actorId = p.id(); e.actorName = p.name(); e.actorRole = p.role(); }
-        e.action = action; e.module = module; e.target = target;
+        if (p != null) { e.actorId = p.id(); e.actorName = trunc(p.name(), 80); e.actorRole = trunc(p.role(), 20); }
+        e.action = trunc(action, 120); e.module = trunc(module, 30); e.target = trunc(target, 300);
         e.beforeText = before == null ? "—" : before;
         e.afterText = after == null ? "—" : after;
-        e.reason = reason;
+        e.reason = trunc(reason, 500);
         e.month = (month == null || month.isBlank()) ? Views.currentMonth(clock) : month;
         HttpServletRequest req = currentRequest();
         if (req != null) {
-            e.ip = RateLimitFilter.clientIp(req);
-            String ua = req.getHeader("User-Agent");
-            e.device = ua == null ? null : (ua.length() > 300 ? ua.substring(0, 300) : ua);
+            e.ip = trunc(RateLimitFilter.clientIp(req), 64);
+            e.device = trunc(req.getHeader("User-Agent"), 300);
         }
         dao.save(e);
     }
@@ -65,15 +64,14 @@ public class AuditService {
     /** For auth events where the principal is the user being authenticated. */
     public void logAs(AppUser u, String action, String module, String target) {
         ActivityLog e = new ActivityLog();
-        e.actorId = u.id; e.actorName = u.name; e.actorRole = u.role;
-        e.action = action; e.module = module; e.target = target;
+        e.actorId = u.id; e.actorName = trunc(u.name, 80); e.actorRole = trunc(u.role, 20);
+        e.action = trunc(action, 120); e.module = trunc(module, 30); e.target = trunc(target, 300);
         e.beforeText = "—"; e.afterText = "—";
         e.month = Views.currentMonth(clock);
         HttpServletRequest req = currentRequest();
         if (req != null) {
-            e.ip = RateLimitFilter.clientIp(req);
-            String ua = req.getHeader("User-Agent");
-            e.device = ua == null ? null : (ua.length() > 300 ? ua.substring(0, 300) : ua);
+            e.ip = trunc(RateLimitFilter.clientIp(req), 64);
+            e.device = trunc(req.getHeader("User-Agent"), 300);
         }
         dao.save(e);
     }
@@ -83,12 +81,18 @@ public class AuditService {
     public void logAsActor(Long actorId, String actorName, String actorRole,
                            String action, String module, String target, String before, String after) {
         ActivityLog e = new ActivityLog();
-        e.actorId = actorId; e.actorName = actorName; e.actorRole = actorRole;
-        e.action = action; e.module = module; e.target = target;
+        e.actorId = actorId; e.actorName = trunc(actorName, 80); e.actorRole = trunc(actorRole, 20);
+        e.action = trunc(action, 120); e.module = trunc(module, 30); e.target = trunc(target, 300);
         e.beforeText = before == null ? "—" : before;
         e.afterText = after == null ? "—" : after;
         e.month = Views.currentMonth(clock);
         dao.save(e);
+    }
+
+    /** DB columns have fixed limits; never let a long joined name/browser string overflow a write. */
+    static String trunc(String s, int max) {
+        if (s == null || s.length() <= max) return s;
+        return s.substring(0, max);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -108,6 +112,13 @@ public class AuditService {
 
     private static final Set<String> MANAGER_MODULES = Set.of("meal", "bazar", "payment", "room", "settlement", "wifi", "user");
     private static final Set<String> MEMBER_MODULES = Set.of("meal", "bazar");
+
+    /** Modules a viewer may see beyond their own actions (super sees everything). */
+    public static Set<String> visibleModules(AuthPrincipal viewer) {
+        if (viewer == null) return Set.of();
+        if (viewer.isSuper()) return null;
+        return viewer.isManager() ? MANAGER_MODULES : MEMBER_MODULES;
+    }
 
     public static boolean visibleTo(ActivityLog e, AuthPrincipal viewer) {
         if (viewer == null) return false;

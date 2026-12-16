@@ -13,11 +13,16 @@ import com.mealmate.service.Views;
 import jakarta.validation.Valid;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -30,6 +35,10 @@ public class AuthController extends Base {
     private final AdminNotificationService adminNotify;
     private final MiscController misc;
     private final SecureRandom random = new SecureRandom();
+    /** Per-account failed reset-code attempts in a sliding 15-minute window. */
+    private static final int MAX_RESET_ATTEMPTS = 10;
+    private static final long RESET_ATTEMPT_WINDOW_MS = 15 * 60_000L;
+    private final Map<String, Deque<Long>> resetAttempts = new ConcurrentHashMap<>();
 
     public AuthController(Dao dao, JwtService jwt, PasswordEncoder encoder, AuditService audit,
                           MailService mail, AdminNotificationService adminNotify, MiscController misc) {
@@ -46,11 +55,11 @@ public class AuthController extends Base {
         String refresh = jwt.newOpaqueToken();
         RefreshToken rt = new RefreshToken();
         rt.userId = u.id; rt.tokenHash = JwtService.sha256(refresh);
-        rt.expiresAt = Instant.now().plusSeconds(JwtService.REFRESH_TTL_SECONDS);
+        rt.expiresAt = Instant.now().plusSeconds(jwt.refreshTtlSeconds());
         rt.revoked = false;
         dao.save(rt);
         return Views.map("accessToken", jwt.createAccessToken(u), "refreshToken", refresh,
-                "tokenType", "Bearer", "expiresIn", JwtService.ACCESS_TTL_SECONDS, "user", Views.user(u));
+                "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", Views.user(u));
     }
 
     /** Registration creates a PENDING member; a Super Admin must approve before sign-in. */
@@ -153,7 +162,16 @@ public class AuthController extends Base {
             pr.expiresAt = Instant.now().plusSeconds(15 * 60);
             pr.used = false;
             dao.save(pr);
-            mail.sendPasswordReset(u, code);
+            final String mailName = u.name, mailEmail = u.email;
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override public void afterCommit() {
+                        mail.sendPasswordResetAsync(mailName, mailEmail, code);
+                    }
+                });
+            } else {
+                mail.sendPasswordResetAsync(mailName, mailEmail, code);
+            }
             audit.logAs(u, "Password reset requested", "security", u.email);
         }
         return Views.map("ok", true, "code", "RESET_CODE_SENT",
@@ -162,21 +180,52 @@ public class AuthController extends Base {
 
     @PostMapping("/password/reset")
     public Map<String, Object> reset(@Valid @RequestBody Dtos.ResetRequest r) {
+        String attemptKey = r.email() == null ? "" : r.email().trim().toLowerCase();
+        checkResetAttempts(attemptKey);
         AppUser u = byEmail(r.email());
-        if (u == null) throw ApiException.bad("Invalid or expired reset code.");
+        if (u == null) {
+            recordResetFailure(attemptKey);
+            throw ApiException.bad("Invalid or expired reset code.");
+        }
         PasswordReset pr = dao.one(PasswordReset.class,
                 "select p from PasswordReset p where p.userId=?1 and p.used=false order by p.id desc", u.id);
         if (pr == null || pr.expiresAt.isBefore(Instant.now())
-                || !JwtService.sha256(u.email + ":" + r.code().trim()).equals(pr.codeHash))
+                || !JwtService.sha256(u.email + ":" + r.code().trim()).equals(pr.codeHash)) {
+            recordResetFailure(attemptKey);
             throw ApiException.bad("Invalid or expired reset code.");
-        if (dao.update("update PasswordReset p set p.used=true where p.id=?1 and p.used=false", pr.id) != 1)
+        }
+        if (dao.update("update PasswordReset p set p.used=true where p.id=?1 and p.used=false", pr.id) != 1) {
+            recordResetFailure(attemptKey);
             throw ApiException.bad("Invalid or expired reset code.");
+        }
         dao.update("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
         u.passwordHash = encoder.encode(r.newPassword());
         dao.save(u);
         revokeAll(u.id);
+        resetAttempts.remove(attemptKey);
         audit.logAs(u, "Password reset", "security", u.email);
         return Views.map("ok", true);
+    }
+
+    private void checkResetAttempts(String key) {
+        Deque<Long> q = resetAttempts.get(key);
+        if (q == null) return;
+        long now = System.currentTimeMillis();
+        synchronized (q) {
+            while (!q.isEmpty() && now - q.peekFirst() > RESET_ATTEMPT_WINDOW_MS) q.pollFirst();
+            if (q.size() >= MAX_RESET_ATTEMPTS)
+                throw new ApiException(429, "RATE_LIMITED", "Too many incorrect reset attempts. Try again later.");
+        }
+    }
+
+    private void recordResetFailure(String key) {
+        long now = System.currentTimeMillis();
+        if (resetAttempts.size() > 5000) resetAttempts.clear();
+        Deque<Long> q = resetAttempts.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (q) {
+            while (!q.isEmpty() && now - q.peekFirst() > RESET_ATTEMPT_WINDOW_MS) q.pollFirst();
+            q.addLast(now);
+        }
     }
 
     private void revokeAll(Long userId) {

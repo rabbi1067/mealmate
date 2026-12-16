@@ -31,10 +31,13 @@ public class JwtService {
     private final byte[] secret;
     private final ObjectMapper json = new ObjectMapper();
     private final SecureRandom random = new SecureRandom();
+    private final long accessTtlSeconds;
+    private final long refreshTtlSeconds;
 
     public JwtService(@Value("${mealmate.jwt-secret:}") String secret, Environment env) {
         boolean prod = Arrays.stream(env.getActiveProfiles()).anyMatch(p -> p.equalsIgnoreCase("prod"))
-                || (env.getProperty("DATABASE_URL") != null && !env.getProperty("DATABASE_URL").isBlank());
+                || nonBlank(env.getProperty("DATABASE_URL"))
+                || nonBlank(env.getProperty("DB_HOST"));
         if (secret == null || secret.length() < 32) {
             if (prod) throw new IllegalStateException(
                     "JWT_SECRET env var is missing or too weak: set a random secret of at least 32 characters");
@@ -42,7 +45,25 @@ public class JwtService {
             secret = "dev-only-fallback-secret-do-not-use-in-prod-0123456789";
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.accessTtlSeconds = bounded(env, "mealmate.jwt-access-minutes", 15, 1, 1440) * 60L;
+        this.refreshTtlSeconds = bounded(env, "mealmate.jwt-refresh-days", 7, 1, 365) * 24L * 3600L;
     }
+
+    private static boolean nonBlank(String s) { return s != null && !s.isBlank(); }
+
+    private static long bounded(Environment env, String key, long fallback, long min, long max) {
+        long value = fallback;
+        try {
+            String raw = env.getProperty(key);
+            if (raw != null && !raw.isBlank()) value = Long.parseLong(raw.trim());
+        } catch (Exception e) {
+            value = fallback;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
+    public long accessTtlSeconds() { return accessTtlSeconds; }
+    public long refreshTtlSeconds() { return refreshTtlSeconds; }
 
     public String createAccessToken(AppUser u) {
         long now = Instant.now().getEpochSecond();
@@ -54,7 +75,7 @@ public class JwtService {
         payload.put("name", u.name);
         payload.put("type", "access");
         payload.put("iat", now);
-        payload.put("exp", now + ACCESS_TTL_SECONDS);
+        payload.put("exp", now + accessTtlSeconds);
         try {
             String h = b64(json.writeValueAsBytes(header));
             String p = b64(json.writeValueAsBytes(payload));

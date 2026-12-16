@@ -1,5 +1,7 @@
 package com.mealmate.security;
 
+import com.mealmate.domain.AppUser;
+import com.mealmate.repo.Dao;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,10 +15,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+/**
+ * Verifies the HS256 bearer token, then re-checks the live user row so a
+ * blocked/deleted account loses access immediately and role/email/name
+ * changes take effect without waiting for the access token to expire.
+ */
 @Component
 public class JwtFilter extends OncePerRequestFilter {
     private final JwtService jwt;
-    public JwtFilter(JwtService jwt) { this.jwt = jwt; }
+    private final Dao dao;
+    public JwtFilter(JwtService jwt, Dao dao) { this.jwt = jwt; this.dao = dao; }
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -25,9 +33,13 @@ public class JwtFilter extends OncePerRequestFilter {
         if (h != null && h.startsWith("Bearer ")) {
             AuthPrincipal p = jwt.verify(h.substring(7).trim());
             if (p != null) {
-                var auth = new UsernamePasswordAuthenticationToken(p, null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + p.role().toUpperCase())));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                AppUser u = dao.find(AppUser.class, p.id());
+                if (u != null && !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status)) {
+                    AuthPrincipal fresh = new AuthPrincipal(u.id, u.email, u.role, u.name);
+                    var auth = new UsernamePasswordAuthenticationToken(fresh, null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + fresh.role().toUpperCase())));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                }
             }
         }
         chain.doFilter(req, res);
