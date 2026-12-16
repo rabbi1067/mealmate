@@ -1,7 +1,7 @@
 import { apiFetch } from '../api/client.js';
 import { showPreviousReasons } from '../components/modal.js';
 // Bazar page: member bazar + boro bazar lists and editors.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
 import { av, ico } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
@@ -120,6 +120,7 @@ export function openBz(id, uid) {
       if (!(a >= 1 && a <= 1e5)) return t('badamt');
       if (nt.length > 60 || /[<>]/.test(nt)) return t('badch');
       if (!rl()) return t('rl');
+      const previous = x && { ...x };
       let created;
       if (x) {
         const bf = sm(x.d, x.a, x.note);
@@ -135,6 +136,7 @@ export function openBz(id, uid) {
       apiMutate(x ? '/api/bazar/' + x.id : '/api/bazar', {
         method: x ? 'PUT' : 'POST',
         created,
+        rollback: () => rollbackEntry(BZ, x || created, previous),
         body: { userId: ou, month: m, day: dd, amount: a, note: nt },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));
@@ -180,6 +182,7 @@ export function openBig(id) {
       if (p.length < 2 || p.length > 120 || /[<>]/.test(p)) return t('badch');
       if (!(a >= 1 && a <= 1e6) || !isFinite(q) || q < 0 || q > 1000) return t('badamt');
       if (!rl()) return t('rl');
+      const previous = x && { ...x };
       let created;
       if (x) {
         const bf = sm(x.d, x.p, x.q, x.a);
@@ -193,6 +196,7 @@ export function openBig(id) {
       apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
         method: x ? 'PUT' : 'POST',
         created,
+        rollback: () => rollbackEntry(BIG, x || created, previous),
         body: { month: m, product: p, quantity: q, amount: a, day: dd },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));

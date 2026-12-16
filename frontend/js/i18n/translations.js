@@ -24,6 +24,8 @@ export const T = {
   retry: ['Retry', 'আবার চেষ্টা করুন'],
   loadfail: ['Could not load data from the server.', 'সার্ভার থেকে ডেটা লোড করা যায়নি।'],
   loadingDashboard: ['Loading your dashboard…', 'আপনার ড্যাশবোর্ড লোড হচ্ছে…'],
+  loadingPage: ['Loading your page…', 'আপনার পেজ লোড হচ্ছে…'],
+  writePending: ['Waiting for the server to confirm the change.', 'পরিবর্তনটি সেভ হয়েছে কি না সার্ভার যাচাই করছে।'],
   badcred: ['Invalid email or password.', 'ইমেইল বা পাসওয়ার্ড ভুল।'],
   pendmsg: ['Your account is waiting for approval.', 'আপনার অ্যাকাউন্ট অনুমোদনের অপেক্ষায় আছে।'],
   blockedmsg: [
@@ -609,7 +611,6 @@ export const T = {
   wakingServer: ['Connecting to server…', 'সার্ভারে সংযোগ হচ্ছে…'],
   sessionEnded: ['Your session ended. Sign in again.', 'সেশনের মেয়াদ শেষ। আবার সাইন ইন করুন।'],
   sessionIdle: ['Signed out after 30 minutes of inactivity.', '৩০ মিনিট নিষ্ক্রিয় থাকায় সাইন আউট করা হয়েছে।'],
-  restoringSession: ['Restoring session…', 'সেশন লোড হচ্ছে…'],
   sendBusy: ['Sending code…', 'কোড পাঠানো হচ্ছে…'],
   resetBusy: ['Resetting password…', 'পাসওয়ার্ড রিসেট হচ্ছে…'],
   saveBusy: ['Saving…', 'সেভ হচ্ছে…'],

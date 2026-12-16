@@ -1,5 +1,6 @@
 // Modal system: S.modal describes fields; mok() collects + validates
 // (incl. closed-month reason), modalV() renders.
+import { isBackgroundWriting } from '../api/bootstrap.js';
 import { setBtnLoading } from './button.js';
 import { ic } from './icons.js';
 import { rmemH } from './room-bill-field.js';
@@ -17,6 +18,7 @@ export const dmyH = (f) =>
 export function mok() {
   const m = S.modal;
   if (!m || m._busy) return;
+  if (m.dm && isBackgroundWriting()) return toast(t('writePending'), 'info');
   const v = {};
   document
     .querySelectorAll('.md input[data-k],.md select[data-k],.md textarea[data-k]')
@@ -55,6 +57,12 @@ export function mok() {
     return;
   }
   S.rsn = '';
+  if (!e && m._backgroundWrite) {
+    S.modal = null;
+    draw();
+    toast(t('writePending'), 'info');
+    return;
+  }
   if (!e && m._pendingWrites.length) {
     e = Promise.all(m._pendingWrites).then(() => { toast(t('saved')); });
   }

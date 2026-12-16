@@ -1,6 +1,6 @@
 import { showPreviousReasons } from '../components/modal.js';
 // Meal Sheet page: grid/calendar, day editor, range fill.
-import { apiMutate, patchMealCache, syncIfChanged } from '../api/bootstrap.js';
+import { apiMutate, isBackgroundWriting, patchMealCache, syncIfChanged } from '../api/bootstrap.js';
 import { apiFetch } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
@@ -89,6 +89,10 @@ export function openDay(d, fu, value) {
       });
       apiMutate('/api/meals/day', {
         method: 'PUT',
+        rollback: () => ch.forEach(([u, previous]) => {
+          o[u.id][d] = previous;
+          patchMealCache(m, u.id, d, previous);
+        }),
         body: {
           month: m,
           day: d + 1,
@@ -152,6 +156,7 @@ export function msDayBodyHtml(m, day, c, rows, lkd) {
 
 let _lastSaveToast = 0;
 export function stepMeal(uid, dir) {
+  if (isBackgroundWriting()) return toast(t('writePending'), 'info');
   const m = S.month,
     c = calc(m);
   if (locked(m)) return toast(t('closedmsg'));
@@ -306,6 +311,7 @@ export function openRange(uid0) {
       if (!tg.length) return t('bad');
       if (!rl()) return t('rl');
       const o = (MEALS[m] = MEALS[m] || {});
+      const previous = new Map();
       let ch = 0;
       tg.forEach((u) => {
         const arr = (o[u.id] = o[u.id] || []),
@@ -319,6 +325,7 @@ export function openRange(uid0) {
           patchMealCache(m, u.id, d, x);
         }
         if (!c1) return;
+        previous.set(u.id, old);
         ch++;
         log(
           'Meal fill',
@@ -333,6 +340,11 @@ export function openRange(uid0) {
       if (ch)
         apiMutate('/api/meals/range', {
           method: 'POST',
+          rollback: () => previous.forEach((values, uid) => values.forEach((value, index) => {
+            const day = a - 1 + index;
+            o[uid][day] = value;
+            patchMealCache(m, uid, day, value);
+          })),
           body: {
             month: m,
             fromDay: a,

@@ -1,8 +1,8 @@
 // App bootstrap: register renderer/events, first draw, session restore.
 // Setup screen when no API base; developer footer only inside the app.
-import { apiLogout, isSessionIdle, setResetOpener, touchSession } from '../api/auth.js';
-import { clearApiData, clearSnapshots, refreshBootstrap, syncIfChanged } from '../api/bootstrap.js';
-import { apiMode, hasSession, onSessionRejected, sessionVersion, warmBackend } from '../api/client.js';
+import { apiLogout, isSessionIdle, loadSignedInWorkspace, setResetOpener, touchSession } from '../api/auth.js';
+import { clearApiData, clearSnapshots, syncIfChanged } from '../api/bootstrap.js';
+import { apiMode, hasSession, onSessionRejected, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
 import { go } from './navigation.js';
 import { page } from './router.js';
@@ -11,7 +11,6 @@ import { apiErrV, shell, tools } from '../components/layout.js';
 import { logoImg } from '../components/logo.js';
 import { autoGrow, mailV } from '../components/mailer.js';
 import { modalV } from '../components/modal.js';
-import { loginToasts } from '../components/toast.js';
 import { draw, setRenderer } from '../core/render.js';
 import { g } from '../core/utils.js';
 import { t } from '../i18n/i18n.js';
@@ -28,8 +27,8 @@ function restoringV() {
   if (S.apiErr) {
     return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div>${apiErrV()}<p class="sm" style="text-align:center;margin-top:16px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`;
   }
-  const message = S.restoring === 'workspace' ? 'loadingDashboard' : 'restoringSession';
-  return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div><div class="card" style="text-align:center;padding:36px 24px"><span class="spin" aria-hidden="true" style="width:24px;height:24px;border-width:2.5px;display:inline-block;margin-bottom:14px"></span><p class="mu" role="status" style="margin:0;font-size:15px">${t(message)}</p><button class="btn g" data-a="out">${t('logout')}</button></div></div>`;
+  const message = S.restoring === 'workspace' ? 'loadingDashboard' : 'loadingPage';
+  return `<div class="auth"><div class="brand brandstack">${logoImg('h', 'auth-wordmark')}</div><div class="card" style="text-align:center;padding:36px 24px"><p class="mu" role="status" style="margin:0;font-size:15px">${t(message)}</p><button class="btn g" data-a="out">${t('logout')}</button></div></div>`;
 }
 
 function renderApp() {
@@ -96,24 +95,11 @@ window.addEventListener('popstate', () => {
   if (S.user) go(undefined, { skipPush: true });
   else draw();
 });
-draw();
 if (restoring) {
-  const session = sessionVersion();
-  refreshBootstrap(S.month, true).then(() => {
-    if (session !== sessionVersion()) return;
-    S.restoring = false;
-    loginToasts(S.user);
-    draw();
-  }, (error) => {
-    if (session !== sessionVersion()) return;
-    if (error.status === 401 || error.status === 403) apiLogout(t('sessionEnded'));
-    else {
-      S.apiErr = error.message;
-      draw();
-    }
-  });
-} else if (apiMode) {
-  warmBackend();
+  void loadSignedInWorkspace();
+} else {
+  draw();
+  if (apiMode) warmBackend();
 }
 if (window.claude && window.claude.use)
   window.claude
@@ -123,8 +109,7 @@ if (window.claude && window.claude.use)
     })
     .catch(() => {});
 
-/* Fast live-sync (every 2.5s) + keep-alive: new meals/bazar/room/wifi/logs
-   appear on member panels within ~2.5s without manual refresh. */
+/* Visible tabs check for changes while the user is idle. Local writes reconcile immediately. */
 if (apiMode) {
   for (const event of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) {
     window.addEventListener(event, (input) => {
@@ -140,5 +125,5 @@ if (apiMode) {
     syncIfChanged(S.month).then((changed) => {
       if (changed && S.user && !S.modal) draw();
     });
-  }, 2500);
+  }, 8000);
 }

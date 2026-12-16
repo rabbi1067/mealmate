@@ -5,6 +5,7 @@ import { apiFetch, sessionVersion } from './client.js';
 import { clearSlipImages, invalidateSlipImage } from './slip-images.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
+import { t } from '../i18n/i18n.js';
 import {
   BDATE,
   BIG,
@@ -625,6 +626,16 @@ export function invalidateMonthSummary(month) {
   }
 }
 
+let backgroundWriteSession;
+export const isBackgroundWriting = () => backgroundWriteSession === sessionVersion();
+
+export function rollbackEntry(items, entry, previous) {
+  const index = items.indexOf(entry);
+  if (index < 0) return;
+  if (previous) items[index] = previous;
+  else items.splice(index, 1);
+}
+
 export function apiMutate(path, opts = {}) {
   // Capture the reason before modal submission clears its temporary state.
   const session = sessionVersion();
@@ -638,6 +649,11 @@ export function apiMutate(path, opts = {}) {
     }
   }
   const modal = S.modal?._busy && S.modal.dm ? S.modal : null;
+  const background = modal && typeof opts.rollback === 'function';
+  if (background) {
+    modal._backgroundWrite = true;
+    backgroundWriteSession = session;
+  }
   _mutating++;
   invalidateMonthSummary(month);
   const pending = (async () => {
@@ -646,18 +662,21 @@ export function apiMutate(path, opts = {}) {
       if (session !== sessionVersion()) return;
       if (opts.created && result?.entry?.id != null) opts.created.id = result.entry.id;
       _bootCache.delete(month);
+      if (background) toast(t('saved'));
     } catch (error) {
       if (session !== sessionVersion()) return;
+      if (background) opts.rollback();
       toast(error.message || 'Error', 'err', true);
-      if (modal) {
+      if (modal && !background) {
         error._ui = error.message;
         throw error;
       }
     } finally {
+      if (background && backgroundWriteSession === session) backgroundWriteSession = undefined;
       _mutating = Math.max(0, _mutating - 1);
       if (session === sessionVersion()) reconcileMutation(session);
     }
-    if (S.user && !modal && !S.modal) draw();
+    if (S.user && (!modal || background) && !S.modal) draw();
   })();
   if (modal) (modal._pendingWrites ||= []).push(pending);
   return pending;

@@ -53,7 +53,7 @@ export async function apiLogin(e, p) {
 }
 
 export async function loadSignedInWorkspace() {
-  if (S.restoring !== 'workspace') return;
+  if (!S.restoring) return;
   const session = sessionVersion();
   S.apiErr = '';
   draw();

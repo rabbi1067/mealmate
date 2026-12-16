@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { apiMutate, isMutating, refreshBootstrap, syncIfChanged } from '../js/api/bootstrap.js';
 import { clearTokens, setTokens } from '../js/api/client.js';
+import { mok } from '../js/components/modal.js';
 import { S } from '../js/state/store.js';
 
 test('write acknowledgement supplies the real ID without waiting for the month reload', async () => {
@@ -38,4 +39,46 @@ test('live sync sends its revision and keeps data when the server returns unchan
   };
   assert.equal(await syncIfChanged(month), false);
   assert.equal(S.user, 2);
+});
+
+test('a background edit closes immediately and rolls back when the server rejects it', async () => {
+  const notices = [];
+  const toastNode = () => ({ setAttribute() {}, querySelector: () => ({}), addEventListener() {} });
+  globalThis.document = {
+    getElementById: id => id === 'tstk' ? { appendChild: node => notices.push(node.innerHTML), children: [] } : null,
+    querySelectorAll: () => [],
+    createElement: toastNode,
+  };
+  const setTimer = globalThis.setTimeout;
+  globalThis.setTimeout = (...args) => setTimer(...args).unref();
+  setTokens('access', 'refresh');
+  let releaseWrite;
+  let writes = 0;
+  let amount = 100;
+  globalThis.fetch = async (url) => {
+    assert.equal(url, '/api/bazar/1');
+    writes++;
+    return new Promise(resolve => { releaseWrite = resolve; });
+  };
+  try {
+    let write;
+    S.modal = { dm: 1, fn: () => {
+      amount = 200;
+      write = apiMutate('/api/bazar/1', { method: 'PUT', rollback: () => { amount = 100; } });
+    } };
+    mok();
+    assert.equal(S.modal, null);
+    assert.equal(amount, 200);
+    assert.equal(writes, 1);
+    assert.match(notices[0], /Waiting for the server/);
+
+    releaseWrite(Response.json({ message: 'Conflict' }, { status: 409 }));
+    await write;
+    assert.equal(amount, 100);
+    assert.match(notices[1], /Conflict/);
+    assert.equal(isMutating(), false);
+  } finally {
+    clearTokens();
+    globalThis.setTimeout = setTimer;
+  }
 });

@@ -3,7 +3,7 @@ import { dlMars } from '../pages/mars-statement.js';
 // Registered once from main.js.
 import { apiLogout, loadSignedInWorkspace } from '../api/auth.js';
 import { apiFetch, sessionVersion } from '../api/client.js';
-import { apiMutate, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
+import { apiMutate, isBackgroundWriting, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
 import { syncUrl } from './url.js';
@@ -120,6 +120,9 @@ export function registerEvents() {
     const a = b.dataset.a,
       u = +b.dataset.u,
       id = +b.dataset.id;
+    if (isBackgroundWriting() && ['bedit', 'bdel', 'gedit', 'gdel', 'rbedit', 'rbdel', 'rpaid', 'cell', 'dayh'].includes(a)) {
+      return toast(t('writePending'), 'info');
+    }
     if (a === 'mclose') {
       if (e.target === b && !(S.modal && S.modal._busy)) {
         S.modal = null;
@@ -155,7 +158,9 @@ export function registerEvents() {
           if (big ? !isAdm() : !isAdm() && x.u !== S.user) return toast(t('deny'));
           if (!rl()) return t('rl');
           x.del = true;
-          apiMutate((big ? '/api/boro-bazar/' : '/api/bazar/') + id, { method: 'DELETE' });
+          apiMutate((big ? '/api/boro-bazar/' : '/api/bazar/') + id, {
+            method: 'DELETE', rollback: () => { x.del = false; },
+          });
           log(
             `${label} delete`,
             `${x.p || uname(x.u)} · ${fd(x.m, x.d)}`,
@@ -218,7 +223,7 @@ export function registerEvents() {
           go();
         },
         apiretry: () => {
-          if (S.restoring === 'workspace') return loadSignedInWorkspace();
+          if (S.restoring) return loadSignedInWorkspace();
           S.apiErr = '';
           if (S.user) go();
           else {
@@ -559,7 +564,9 @@ export function registerEvents() {
               if (!isAdm()) return toast(t('deny'));
               if (!rl()) return t('rl');
               x.del = true;
-              apiMutate('/api/room/bills/' + id, { method: 'DELETE' });
+              apiMutate('/api/room/bills/' + id, {
+                method: 'DELETE', rollback: () => { x.del = false; },
+              });
               log('Room bill delete', `${rname(x)} · ${mlabelEn(x.m)}`, null, rdesc(x), 'Deleted');
               if (!S.modal?._pendingWrites?.length) toast(t('saved'));
             },

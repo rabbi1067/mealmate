@@ -1,6 +1,6 @@
 // Page navigation: instant from the in-memory bootstrap cache; only an
 // uncached month fetches (brief skeleton, always resolves via timeout).
-import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap } from '../api/bootstrap.js';
+import { bootstrapAge, hasBootstrap, isMutating, refreshBootstrap, syncIfChanged } from '../api/bootstrap.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
 import { S } from '../state/store.js';
@@ -22,19 +22,12 @@ export function go(f, opts = {}) {
     const mc = document.querySelector('.mc');
     if (mc) mc.scrollTop = 0;
     f && f();
-    /* Stale-while-revalidate: instant from cache, but if the entry is
-       older than 45s quietly refetch so another member's changes show
-       up without a reload. A failed background refresh keeps the
-       current view (no error page over good data). */
-    if (!isMutating() && bootstrapAge(S.month) > 2500) {
+    // Reuse the current page data and ask for updates only when its revision changes.
+    if (!isMutating() && bootstrapAge(S.month) > 8000) {
       const m = S.month;
-      refreshBootstrap(m, true)
-        .then(() => {
-          if (S.user && S.month === m && !S.modal && !isMutating()) draw();
-        })
-        .catch(() => {
-          if (S.month === m) S.apiErr = '';
-        });
+      syncIfChanged(m).then((changed) => {
+        if (changed && S.user && S.month === m && !S.modal && !isMutating()) draw();
+      });
     }
     return;
   }

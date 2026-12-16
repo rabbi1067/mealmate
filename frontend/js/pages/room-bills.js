@@ -1,5 +1,5 @@
 // Room bill editors: manage list, add/edit bill, set paid.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
 import { ic, ico } from '../components/icons.js';
 import { syncBill } from '../components/room-bill-field.js';
 import { toast } from '../components/toast.js';
@@ -36,6 +36,7 @@ export function openRoomPaid(uid) {
         notify(uid, 'info', 'nPaid', 'nPaidM', { b: old, a: x, w: cu().n }, 'room', m);
       apiMutate('/api/room/payments', {
         method: 'PUT',
+        rollback: () => { (RM.paid[m] ||= {})[uid] = old; },
         body: { month: m, userId: uid, amount: x },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));
@@ -152,6 +153,7 @@ export function openBill(id, type) {
       if (!rl()) return t('rl');
       const auto = spl === 'equal' && m === CUR && v.auto === '1' && pids.length === mem.length,
         rec = { type, name: type === 'other' ? name : '', split: spl, amt, ids: pids, cu, auto, note };
+      const previous = x && { ...x };
       let created;
       if (x) {
         const bf = rdesc(x);
@@ -168,6 +170,7 @@ export function openBill(id, type) {
       apiMutate(x ? '/api/room/bills/' + x.id : '/api/room/bills', {
         method: x ? 'PUT' : 'POST',
         created,
+        rollback: () => rollbackEntry(RM.items, x || created, previous),
         body: {
           month: m,
           type,
