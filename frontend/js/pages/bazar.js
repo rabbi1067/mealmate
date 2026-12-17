@@ -60,9 +60,9 @@ export function bazarList() {
       const rows =
         F.map((x) => {
           const ok = (isAdm() || x.u === me.id) && !locked(m);
-          return `<tr>${dtc(x)}<td style="text-align:left;white-space:normal">${esc(x.note || '—')}</td><td>${fx(x.a, 0)}</td><td style="white-space:nowrap">${ok ? ico('bedit', x.id, t('edit'), '✎') + ' ' + ico('bdel', x.id, t('delete'), '✕') : ''}</td></tr>`;
+          return `<tr>${dtc(x)}<td data-l="${t('note')}" style="text-align:left;white-space:normal">${esc(x.note || '—')}</td><td data-l="${t('amount')}">${fx(x.a, 0)}</td><td data-l="${ok ? t('actions') : ''}" style="white-space:nowrap">${ok ? `<span class="ac2">${ico('bedit', x.id, t('edit'), '✎')} ${ico('bdel', x.id, t('delete'), '✕')}</span>` : ''}</td></tr>`;
         }).join('') || `<tr><td colspan="4" class="es">${t('noentries')}</td></tr>`;
-      return `<div class="card"><div class="bh">${av(u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(u.n)}</b><div class="mu sm">${bn(E.length)} ${t('entries')} · ${t('tot')} ${fx(sum(E.map((x) => x.a)), 0)}</div></div>${can ? `<button class="btn s" data-a="badd" data-u="${u.id}">${t('addb')}</button>` : ''}</div><div class="tw cp bzt" style="margin-top:14px"><table><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+      return `<div class="card bzc"><div class="bh">${av(u)}<div class="gr"><b class="serif" style="font-size:18px">${esc(u.n)}</b><div class="mu sm">${bn(E.length)} ${t('entries')} · ${t('tot')} ${fx(sum(E.map((x) => x.a)), 0)}</div></div>${can ? `<button class="btn s" data-a="badd" data-u="${u.id}">${t('addb')}</button>` : ''}</div><div class="tw cp bzt bzt-scroll bzt-member" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('note')}</th><th>${t('amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
     })
     .join('');
   const B = big(m)
@@ -71,9 +71,9 @@ export function bazarList() {
   const br =
     B.map(
       (x) =>
-        `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td data-l="${isAdm() && !locked(m) ? t('actions') : ''}" style="white-space:nowrap">${isAdm() && !locked(m) ? ico('gedit', x.id, t('edit'), '✎') + ' ' + ico('gdel', x.id, t('delete'), '✕') : ''}</td></tr>`,
+        `<tr>${dtc(x)}<td data-l="${t('product')}" style="text-align:left">${esc(x.p)}</td><td data-l="${t('qty')}">${x.q ? mf(x.q) : '—'}</td><td data-l="${t('cost')}">${fx(x.a, 0)}</td><td data-l="${isAdm() && !locked(m) ? t('actions') : ''}" style="white-space:nowrap">${isAdm() && !locked(m) ? `<span class="ac2">${ico('gedit', x.id, t('edit'), '✎')} ${ico('gdel', x.id, t('delete'), '✕')}</span>` : ''}</td></tr>`,
     ).join('') || `<tr><td colspan="5" class="es">${t('noentries')}</td></tr>`;
-  const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp bzt" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
+  const boro = `<div class="card sp2"><div class="bh"><span class="av" style="background:var(--l);color:var(--lt)">B</span><div class="gr"><b class="serif" style="font-size:18px">${t('bigb')}</b><div class="mu sm">${bn(B.length)} ${t('entries')} · ${t('tot')} ${fx(sum(B.map((x) => x.a)), 0)}</div></div>${run && isAdm() ? `<button class="btn s" data-a="gadd">${t('addbig')}</button>` : ''}</div><div class="tw cp boro-bzt bzt-scroll" style="margin-top:14px"><table class="rt"><thead><tr><th style="text-align:left">${t('dt')}</th><th style="text-align:left">${t('product')}</th><th>${t('qty')}</th><th>${t('cost')}</th><th></th></tr></thead><tbody>${br}</tbody></table></div></div>`;
   return `${boro}<div class="mas mas2">${boxes}</div>`;
 }
 

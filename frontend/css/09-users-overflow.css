@@ -551,59 +551,48 @@
   width: 24%;
   min-width: 175px;
 }
-.rtb .r-act-th,
-.rtb .r-act-td {
-  width: 112px;
-  text-align: right;
-  padding-left: 20px;
+.room-table-wrap {
+  max-width: 100%;
 }
-.r-act {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+.room-shares-table th:first-child,
+.room-shares-table td:first-child {
+  position: sticky;
+  left: 0;
+  width: 220px;
+  min-width: 220px;
+  background: var(--card);
+  box-shadow: 1px 0 0 var(--ln);
 }
-.r-act .ib2 {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+.room-shares-table th:first-child {
+  z-index: 4;
 }
-.r-act .ib2[data-a='rbedit'],
-.r-act .ib2[data-a='rmanage'],
-.r-bill-chip .thi .ib2[data-a='rbedit'] {
-  background: var(--g);
-  color: var(--gt);
-  border-color: rgba(47, 93, 62, 0.22);
+.room-shares-table td:first-child {
+  z-index: 1;
+  overflow: hidden;
 }
-.r-act .ib2[data-a='rbedit']:hover,
-.r-act .ib2[data-a='rmanage']:hover,
-.r-bill-chip .thi .ib2[data-a='rbedit']:hover {
-  background: var(--gt);
-  color: #fff;
-  border-color: var(--gt);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(47, 93, 62, 0.2);
+.room-shares-table .rbn {
+  min-width: 0;
 }
-.r-act .ib2[data-a='rbdel'],
-.r-bill-chip .thi .ib2[data-a='rbdel'] {
-  background: var(--p);
-  color: var(--bd);
-  border-color: rgba(190, 62, 52, 0.22);
-}
-.r-act .ib2[data-a='rbdel']:hover,
-.r-bill-chip .thi .ib2[data-a='rbdel']:hover {
-  background: var(--bd);
-  color: #fff;
-  border-color: var(--bd);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(190, 62, 52, 0.2);
+.room-shares-table .rbn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .r-bills-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 14px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.r-bills-bar:focus-visible {
+  outline: 2px solid var(--lt);
+  outline-offset: 2px;
+  border-radius: 12px;
 }
 .r-bill-chip {
   display: inline-flex;
@@ -614,6 +603,9 @@
   background: var(--bg2);
   border: 1px solid var(--ln);
   font-size: 13px;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 260px;
 }
 .r-bill-chip .rbi {
   width: 24px;
@@ -623,18 +615,196 @@
 .r-bill-name {
   color: var(--mu);
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
 }
 .r-bill-amt {
   color: var(--tx);
   font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.rmb {
-  display: none;
+.bml {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-@media (max-width: 1240px) {
-  .rmb {
-    display: inline-flex;
+.bml-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bml-list {
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  overflow: auto;
+  max-height: min(48vh, 420px);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.bml-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ln);
+}
+.bml-row:last-child {
+  border-bottom: 0;
+}
+.bml-row:hover {
+  background: var(--bg);
+}
+.bml-row .rbi {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.bml-row .gr {
+  min-width: 0;
+}
+.bml-row .gr b,
+.bml-row .gr .sm {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bml-amt {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bml-act {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+}
+.bml-act .ib2 {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.bml-empty {
+  padding: 22px 12px;
+  text-align: center;
+  color: var(--mu);
+}
+
+/* Bazar + Boro Bazar: bounded lists, sticky table headers, compact headers. */
+.bzc .bh > .gr {
+  min-width: 0;
+}
+.bzc .bh > .gr > b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bzc .bh > .btn {
+  flex: none;
+}
+.bzt-scroll {
+  /* 07-pages' .cp resets max-height with !important; this later layer
+     intentionally restores the bounded list height. */
+  max-height: clamp(240px, 48vh, 430px) !important;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.bzt-scroll > table > thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--ln);
+}
+.bzt {
+  font-size: 13.5px;
+}
+.bzt th,
+.bzt td {
+  padding: 10px 8px;
+}
+.bzt .ib2 {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.bzt-scroll .ac2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.bzt-scroll .ac2 .ib2 + .ib2 {
+  margin-left: 0;
+}
+.boro-bzt .rt td {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bzt-member .rt td.es,
+.boro-bzt .rt td.es {
+  justify-content: center;
+  text-align: center !important;
+}
+@media (max-width: 700px) {
+  .bzt-member .rt td,
+  .boro-bzt .rt td {
+    text-align: right !important;
   }
+}
+@media (max-width: 430px) {
+  .bzc .bh {
+    gap: 10px;
+  }
+  .bzc .bh > .gr > b {
+    font-size: 16.5px;
+  }
+  .bzc .bh .btn.s {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+/* Mobile/tablet room cards: keep every bill share reachable without
+   letting a member card grow unbounded; Paid stays pinned at the bottom. */
+.rmc .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rmc .kv {
+  max-height: min(260px, 38vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+.rmc .kv > div {
+  gap: 12px;
+  min-width: 0;
+}
+.rmc .kv > div > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmc .kv > div > b {
+  flex: none;
+}
+.rmc .kv > div:last-child {
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
 }
 @media (max-width: 1360px) {
   .rdt {
@@ -644,8 +814,5 @@
     display: grid;
     gap: 14px;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  }
-  .rmb {
-    display: inline-flex;
   }
 }

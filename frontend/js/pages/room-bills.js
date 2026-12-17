@@ -4,12 +4,12 @@ import { ic, ico } from '../components/icons.js';
 import { syncBill } from '../components/room-bill-field.js';
 import { toast } from '../components/toast.js';
 import { CUR } from '../core/calendar.js';
-import { mfull, mlabelEn } from '../core/format.js';
+import { fm, mfull, mlabelEn } from '../core/format.js';
 import { draw } from '../core/render.js';
 import { esc, sum } from '../core/utils.js';
 import { log, rl } from '../domain/activity.js';
 import { notify } from '../domain/notifications.js';
-import { RT, RTI, notifyRoom, rcalc, rdesc, rmem, rname, rpart } from '../domain/room.js';
+import { RT, RTI, notifyRoom, ramt, rcalc, rdesc, rmem, rname, rpart } from '../domain/room.js';
 import { bn, t } from '../i18n/i18n.js';
 import { RM, S, cu, ids, isAdm, uf } from '../state/store.js';
 
@@ -47,20 +47,23 @@ export function openRoomPaid(uid) {
 
 export function openBills() {
   if (!isAdm()) return;
-  const R = rcalc(S.month);
   S.modal = {
+    manage: true,
+    wide: true,
     title: t('rmanage'),
     msg: mfull(S.month),
     ok: t('done'),
     f: [],
     fn: () => {},
-    pre: () =>
-      `<div class="pyl">${R.items.map((x) => `<div class="pyr"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><b>${esc(rname(x))}</b><div class="mu sm">${bn(rpart(x).length)} ${t('members')}${x.note ? ' · ' + esc(x.note) : ''}</div></div><span class="ac2">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`).join('') || `<div class="mu">${t('rnobill')}</div>`}</div>`,
+    pre: () => {
+      const items = rcalc(S.month).items;
+      return `<div class="bml"><div class="bml-h"><div class="gr"><b>${t('rbills')}</b><div class="mu sm">${t('rbcount').replace('{n}', bn(items.length))}</div></div><button type="button" class="btn g s" data-a="rbadd">+ ${t('radd')}</button></div><div class="bml-list" role="list" aria-label="${esc(t('rbills'))}" tabindex="0">${items.map((x) => `<div class="bml-row" role="listitem"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><b title="${esc(rname(x))}">${esc(rname(x))}</b><div class="mu sm">${bn(rpart(x).length)} ${t('members')}${x.note ? ' · ' + esc(x.note) : ''}</div></div><b class="bml-amt">${fm(ramt(x))}</b><span class="bml-act">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`).join('') || `<div class="bml-empty">${t('rnobill')}</div>`}</div></div>`;
+    },
   };
   draw();
 }
 
-export function openBill(id, type) {
+export function openBill(id, type, back = false) {
   if (!isAdm()) return;
   const m = S.month,
     x = id ? RM.items.find((z) => z.id === id) : null,
@@ -184,6 +187,7 @@ export function openBill(id, type) {
         },
       });
       if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      if (back) Promise.all(S.modal?._pendingWrites || []).then(() => { if (!S.modal) openBills(); }, () => {});
     },
   };
   draw();

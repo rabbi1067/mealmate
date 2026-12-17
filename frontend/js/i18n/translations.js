@@ -529,6 +529,7 @@ export const T = {
   rout: ['Outstanding', 'বাকি'],
   rbill: ['Bill', 'বিল'],
   rbills: ['Bills', 'বিলসমূহ'],
+  rbcount: ['{n} bills', '{n}টি বিল'],
   rshares: ['Member shares', 'সদস্যদের ভাগ'],
   rsplit: ['Amount type', 'টাকার ধরন'],
   requal: ['Share equally', 'সমান ভাগে ভাগ'],

@@ -552,11 +552,12 @@ export function registerEvents() {
           S.rsv = b.dataset.v;
           draw();
         },
-        rbadd: () => openBill(0, b.dataset.k),
-        rbedit: () => openBill(id),
+        rbadd: () => openBill(0, b.dataset.k, !!(S.modal && S.modal.manage)),
+        rbedit: () => openBill(id, undefined, !!(S.modal && S.modal.manage)),
         rbdel: () => {
           const x = RM.items.find((z) => z.id === id);
           if (!x || !isAdm()) return;
+          const back = !!(S.modal && S.modal.manage);
           ask(
             t('delete'),
             t('delconf'),
@@ -564,11 +565,12 @@ export function registerEvents() {
               if (!isAdm()) return toast(t('deny'));
               if (!rl()) return t('rl');
               x.del = true;
-              apiMutate('/api/room/bills/' + id, {
+              const pending = apiMutate('/api/room/bills/' + id, {
                 method: 'DELETE', rollback: () => { x.del = false; },
               });
               log('Room bill delete', `${rname(x)} · ${mlabelEn(x.m)}`, null, rdesc(x), 'Deleted');
               if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+              if (back) pending.then(() => { if (!S.modal) openBills(); }, () => {});
             },
             t('delete'),
             1,

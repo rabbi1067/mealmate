@@ -1,5 +1,5 @@
 // Room page shell + overview (admin table / member own view).
-import { av, ic, ico } from '../components/icons.js';
+import { av, ic } from '../components/icons.js';
 import { emptyState, kpi } from '../components/layout.js';
 import { fm } from '../core/format.js';
 import { esc } from '../core/utils.js';
@@ -41,23 +41,15 @@ export function roomOv() {
     R = rcalc(m),
     cols = R.items,
     adm = isAdm();
-  const hd = (x) => `<th>${esc(rname(x))}</th>`;
-  const head = `<th style="text-align:left">${t('name')}</th>${cols.map(hd).join('')}<th>${t('tot')}</th><th>${t('paid')}</th><th>${t('due')}</th>${adm ? `<th class="r-act-th">${t('actions')}</th>` : ''}`;
-  const rowAct = (r) => {
-    if (!adm) return '';
-    const billBtns =
-      cols.length === 1
-        ? `${ico('rbedit', cols[0].id, t('edit'), '✎')}${ico('rbdel', cols[0].id, t('delete'), '✕')}`
-        : ico('rmanage', 0, t('rmanage'), '✎');
-    return `<td class="r-act-td"><div class="r-act">${billBtns}</div></td>`;
-  };
+  const hd = (x) => `<th title="${esc(rname(x))}">${esc(rname(x))}</th>`;
+  const head = `<th style="text-align:left">${t('name')}</th>${cols.map(hd).join('')}<th>${t('tot')}</th><th>${t('paid')}</th><th>${t('due')}</th>`;
   const body =
     R.rows
       .map(
         (r) =>
-          `<tr><td style="text-align:left"><div class="rbn">${av(r.u)}<span>${esc(r.u.n)}</span></div></td>${cols.map((x) => `<td>${r.sh[x.id] ? fm(r.sh[x.id]) : '<span class="mu">—</span>'}</td>`).join('')}<td><b>${fm(r.tot)}</b></td><td><a class="lk" data-a="rpaid" data-u="${r.u.id}">${fm(r.paid)}</a></td><td class="${r.due > 0.5 ? 'pw' : 'ok2'}">${fm(r.due)}</td>${rowAct(r)}</tr>`,
+          `<tr><td style="text-align:left"><div class="rbn">${av(r.u)}<span>${esc(r.u.n)}</span></div></td>${cols.map((x) => `<td>${r.sh[x.id] ? fm(r.sh[x.id]) : '<span class="mu">—</span>'}</td>`).join('')}<td><b>${fm(r.tot)}</b></td><td><a class="lk" data-a="rpaid" data-u="${r.u.id}" title="${esc(t('setpaid'))}">${fm(r.paid)}</a></td><td class="${r.due > 0.5 ? 'pw' : 'ok2'}">${fm(r.due)}</td></tr>`,
       )
-      .join('') || `<tr><td colspan="${cols.length + (adm ? 5 : 4)}" class="es">${t('rnobill')}</td></tr>`;
+      .join('') || `<tr><td colspan="${cols.length + 4}" class="es">${t('rnobill')}</td></tr>`;
   const cards = R.rows
     .map((r) => {
       const bs = balStatus(r.due, r.tot, r.paid);
@@ -71,15 +63,18 @@ export function roomOv() {
     .join('');
   if (!cols.length)
     return `<div class="kg">${kpi('g', t('rtot'), fm(R.total), 'room')}${kpi('l', t('rcoll'), fm(R.paid), 'cart')}${kpi('n', t('rout'), fm(R.out), 'chart')}</div>${emptyState('room', t('esRoomT'), t('esRoomM'), adm ? `<button class="btn" data-a="rbadd" data-k="rent">+ ${t('radd')}</button>` : '')}`;
+  const billCount = t('rbcount').replace('{n}', bn(cols.length));
   const billChips =
     adm && cols.length
-      ? `<div class="r-bills-bar">${cols
+      ? `<div class="r-bills-bar" role="list" aria-label="${esc(t('rbills'))}" tabindex="0">${cols
           .map(
             (x) =>
-              `<div class="r-bill-chip"><span class="rbi">${ic(RTI[x.type])}</span><span class="r-bill-name">${esc(rname(x))}</span><b class="r-bill-amt">${fm(ramt(x))}</b><span class="thi">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`,
+              `<div class="r-bill-chip" role="listitem"><span class="rbi">${ic(RTI[x.type])}</span><span class="r-bill-name" title="${esc(rname(x))}">${esc(rname(x))}</span><b class="r-bill-amt">${fm(ramt(x))}</b></div>`,
           )
           .join('')}</div>`
       : '';
+  const manage = adm ? `<button class="btn g s" data-a="rmanage">${t('rmanage')}</button>` : '';
+  const minW = 560 + cols.length * 140;
   return `<div class="mu sm" style="margin:-4px 0 18px">ⓘ ${t('rnote')}</div><div class="kg">${kpi('g', t('rtot'), fm(R.total), 'room')}${kpi('l', t('rcoll'), fm(R.paid), 'cart')}${kpi('n', t('rout'), fm(R.out), 'chart')}</div>
-<div class="card"><div class="ch2"><h3>${t('rshares')}</h3>${adm && cols.length ? `<button class="btn g s rmb" data-a="rmanage">${t('rmanage')}</button>` : ''}</div>${billChips}<div class="rdt tw"><table class="rtb"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div><div class="rmc">${cards || `<div class="es">${t('rnobill')}</div>`}</div></div>`;
+<div class="card"><div class="ch2"><div class="gr"><h3>${t('rshares')}</h3><div class="mu sm">${billCount}</div></div>${manage}</div>${billChips}<div class="rdt tw room-table-wrap"><table class="rtb room-shares-table" style="min-width:${minW}px"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div><div class="rmc">${cards || `<div class="es">${t('rnobill')}</div>`}</div></div>`;
 }
