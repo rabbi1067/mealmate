@@ -1,11 +1,13 @@
 package com.mealmate;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -103,9 +105,9 @@ class DomainRulesTest extends TestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"month\":\"2027-03\",\"type\":\"rent\",\"amount\":9000,\"splitMode\":\"equal\",\"participantIds\":[" + member1 + "," + adminId + "]}"))
                 .andExpect(status().isOk());
-        jdbc.update("insert into activity_logs (actor_id, actor_name, actor_role, action, module, target,"
+        jdbc.update("insert into activity_logs (id, actor_id, actor_name, actor_role, action, module, target,"
                         + " before_text, after_text, month_key, ip, device, created_at, updated_at)"
-                        + " values (?,?,?,?,?,?,?,?,?, ?,?, current_timestamp, current_timestamp)",
+                        + " values (950000010,?,?,?,?,?,?,?,?,?, ?,?, current_timestamp, current_timestamp)",
                 adminId, "Admin One", "super", "Settlement edit", "settlement", "2027-03", "—", "x",
                 "2027-03", "1.2.3.4", "test-device");
 
@@ -152,5 +154,71 @@ class DomainRulesTest extends TestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mealRate").value(greaterThan(0.0)))
                 .andExpect(jsonPath("$.rows").isArray());
+    }
+
+    @Test
+    void dashboardOnlyBootstrapOmitsHeavyCollectionsButKeepsTheDashboardData() throws Exception {
+        String member = token(MEMBER1);
+        mvc.perform(get("/api/bootstrap?month=2026-11&dashboardOnly=true")
+                        .header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dashboardOnly").value(true))
+                .andExpect(jsonPath("$.settlement.rows").isArray())
+                .andExpect(jsonPath("$.meals").isMap())
+                .andExpect(jsonPath("$.room").doesNotExist())
+                .andExpect(jsonPath("$.slips").doesNotExist())
+                .andExpect(jsonPath("$.wifi").doesNotExist())
+                .andExpect(jsonPath("$.bazarDates").doesNotExist());
+
+        mvc.perform(get("/api/bootstrap?month=2026-11").header("Authorization", bearer(member)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.room.rows").isArray())
+                .andExpect(jsonPath("$.slips").isArray())
+                .andExpect(jsonPath("$.wifi").isArray())
+                .andExpect(jsonPath("$.bazarDates").isArray());
+    }
+
+    @Test
+    void roomRosterIncludesEveryActiveMealSheetMemberWithoutBills() throws Exception {
+        openFixtureMonth("2041-07");
+        String sup = token(ADMIN);
+        String manager = token(MANAGER);
+        long member1 = userId(MEMBER1);
+        long member2 = userId(MEMBER2);
+        long member3 = userId(MEMBER3);
+
+        // Only member1 participates in the bill; member3 has no bill or payment.
+        mvc.perform(post("/api/room/bills").header("Authorization", bearer(sup))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"month\":\"2041-07\",\"type\":\"rent\",\"amount\":500,"
+                                + "\"splitMode\":\"equal\",\"participantIds\":[" + member1 + "]}"))
+                .andExpect(status().isOk());
+
+        String body = mvc.perform(get("/api/room?month=2041-07")
+                        .header("Authorization", bearer(sup)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JsonNode rows = json.readTree(body).get("room").get("rows");
+        JsonNode member3Row = null;
+        long pendingId = fixtureJdbc.queryForObject(
+                "select id from app_users where lower(email)=?", Long.class, PENDING);
+        for (JsonNode row : rows) {
+            if (row.get("userId").asLong() == member3) member3Row = row;
+            assertNotEquals(pendingId, row.get("userId").asLong(), "pending user leaked into room roster");
+        }
+        assertNotNull(member3Row, "meal-sheet member without bills must be listed: " + rows);
+        assertEquals(0.0, member3Row.get("total").asDouble(), 0.001);
+        assertEquals(0.0, member3Row.get("paid").asDouble(), 0.001);
+        assertEquals(0.0, member3Row.get("due").asDouble(), 0.001);
+
+        // Turning the meal sheet OFF removes a member with no other room data.
+        mvc.perform(put("/api/users/" + member2 + "/meal-sheet").header("Authorization", bearer(manager))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isOk());
+        String after = mvc.perform(get("/api/room?month=2041-07")
+                        .header("Authorization", bearer(sup)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        for (JsonNode row : json.readTree(after).get("room").get("rows"))
+            assertNotEquals(member2, row.get("userId").asLong(),
+                    "meal-sheet-disabled user must not be in the room roster");
     }
 }

@@ -21,9 +21,19 @@ class HttpsMailTransportTest {
                 .andRespond(withSuccess("{\"id\":\"email-id\"}", APPLICATION_JSON));
         server.expect(requestTo("https://api.resend.com/emails"))
                 .andRespond(withForbiddenRequest());
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andRespond(withException(new java.io.IOException("connect timed out")));
 
         assertTrue(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
         assertFalse(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
+        assertFalse(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
         server.verify();
+    }
+
+    @Test
+    void partialCredentialsAreNotTreatedAsConfigured() {
+        var transport = new HttpsMailTransport(RestClient.builder(), "test-key", "");
+        assertTrue(transport.enabled());
+        assertFalse(transport.configured());
     }
 }

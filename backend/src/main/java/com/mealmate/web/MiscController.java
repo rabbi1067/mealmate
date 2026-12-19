@@ -200,23 +200,28 @@ public class MiscController extends Base {
     @GetMapping("/bootstrap")
     @Transactional(readOnly = true)
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month,
-                                         @RequestParam(required = false) String revision) {
+                                         @RequestParam(required = false) String revision,
+                                         @RequestParam(defaultValue = "false") boolean dashboardOnly) {
         AuthPrincipal actor = me();
         String m = monthOrCurrent(month);
-        if (revision != null && revision.equals(bootstrapRevision(actor, m, dao.version())))
+        if (revision != null && revision.equals(bootstrapRevision(actor, m, dao.version(), dashboardOnly)))
             return Views.map("unchanged", true, "revision", revision);
-        return bootstrapFor(actor, m);
+        return bootstrapFor(actor, m, dashboardOnly);
     }
 
     @Transactional(readOnly = true)
     public Map<String, Object> bootstrapFor(AuthPrincipal me, String month) {
+        return bootstrapFor(me, month, false);
+    }
+
+    private Map<String, Object> bootstrapFor(AuthPrincipal me, String month, boolean dashboardOnly) {
         String m = monthOrCurrent(month);
         long ver = dao.version();
         if (bootCacheVer != ver) {
             bootCache.clear();
             bootCacheVer = ver;
         }
-        String cacheKey = bootstrapRevision(me, m, ver);
+        String cacheKey = bootstrapRevision(me, m, ver, dashboardOnly);
         Map<String, Object> cached = bootCache.get(cacheKey);
         if (cached != null) return cached;
         List<AppUser> allUsers = dao.all(AppUser.class);
@@ -237,8 +242,20 @@ public class MiscController extends Base {
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
         List<Notification> notifs = dao.queryLimit(Notification.class,
                 "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
-        List<Map<String, Object>> logs = queryActivityLogs(me, null, null, null, null, 200);
-        List<Map<String, Object>> slips = dao.query(Object[].class,
+        Map<String, Object> out = Views.map(
+                "month", m, "revision", cacheKey, "dashboardOnly", dashboardOnly,
+                "monthState", settings.monthState(m), "currentUser", Views.user(current),
+                "users", users.stream().map(Views::user).toList(),
+                "meals", meals.matrix(m, mealEntries), "paid", paid,
+                "payments", payments.stream().map(Views::payment).toList(),
+                "bazar", bazarEntries.stream().map(Views::bazar).toList(),
+                "boroBazar", boroEntries.stream().map(Views::boro).toList(),
+                "notifications", notifs.stream().map(Views::notification).toList(),
+                "activityLogs", queryActivityLogs(me, null, null, null, null, dashboardOnly ? 5 : 200),
+                "settings", settings.view(),
+                "settlement", calc.settlement(m, allUsers, mealEntries, bazarEntries, boroEntries, payments));
+        if (!dashboardOnly) {
+            out.put("slips", dao.query(Object[].class,
                         "select e.id, e.userId, e.month, e.day, e.title, e.amount, e.note, "
                                 + "(case when e.imageData is not null and e.imageData <> '' then true else false end), "
                                 + "e.createdAt, e.updatedAt "
@@ -246,34 +263,18 @@ public class MiscController extends Base {
                 .map(r -> Views.map("id", r[0], "userId", r[1], "month", r[2], "day", r[3],
                         "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7]),
                         "createdAt", r[8], "updatedAt", r[9]))
-                .toList();
-
-        Map<String, Object> out = Views.map(
-                "month", m,
-                "revision", cacheKey,
-                "monthState", settings.monthState(m),
-                "currentUser", Views.user(current),
-                "users", users.stream().map(Views::user).toList(),
-                "meals", meals.matrix(m, mealEntries),
-                "paid", paid,
-                "payments", payments.stream().map(Views::payment).toList(),
-                "bazar", bazarEntries.stream().map(Views::bazar).toList(),
-                "boroBazar", boroEntries.stream().map(Views::boro).toList(),
-                "bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList(),
-                "slips", slips,
-                "wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList(),
-                "room", calc.room(m, allUsers),
-                "notifications", notifs.stream().limit(100).map(Views::notification).toList(),
-                "activityLogs", logs,
-                "settings", settings.view(),
-                "settlement", calc.settlement(m, allUsers, mealEntries, bazarEntries, boroEntries, payments));
+                .toList());
+            out.put("bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList());
+            out.put("wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList());
+            out.put("room", calc.room(m, allUsers));
+        }
         if (bootCache.size() > 64) bootCache.clear();
         if (dao.version() == ver) bootCache.put(cacheKey, out);
         return out;
     }
-    private String bootstrapRevision(AuthPrincipal actor, String month, long version) {
+    private String bootstrapRevision(AuthPrincipal actor, String month, long version, boolean dashboardOnly) {
         return bootInstance + ":" + actor.id() + ":" + actor.role() + ":" + month
-                + ":" + version;
+                + ":" + version + (dashboardOnly ? ":dashboard" : "");
     }
 
 }

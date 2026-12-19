@@ -548,19 +548,6 @@ input[type='checkbox'] {
   background: var(--g);
   color: var(--gt);
 }
-.rmc {
-  display: none;
-}
-@media (max-width: 1000px) {
-  .rdt {
-    display: none;
-  }
-  .rmc {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  }
-}
 .rmh {
   display: flex;
   justify-content: space-between;

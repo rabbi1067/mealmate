@@ -56,8 +56,9 @@ export function openBills() {
     f: [],
     fn: () => {},
     pre: () => {
-      const items = rcalc(S.month).items;
-      return `<div class="bml"><div class="bml-h"><div class="gr"><b>${t('rbills')}</b><div class="mu sm">${t('rbcount').replace('{n}', bn(items.length))}</div></div><button type="button" class="btn g s" data-a="rbadd">+ ${t('radd')}</button></div><div class="bml-list" role="list" aria-label="${esc(t('rbills'))}" tabindex="0">${items.map((x) => `<div class="bml-row" role="listitem"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><b title="${esc(rname(x))}">${esc(rname(x))}</b><div class="mu sm">${bn(rpart(x).length)} ${t('members')}${x.note ? ' · ' + esc(x.note) : ''}</div></div><b class="bml-amt">${fm(ramt(x))}</b><span class="bml-act">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`).join('') || `<div class="bml-empty">${t('rnobill')}</div>`}</div></div>`;
+      const items = rcalc(S.month).items,
+        total = sum(items.map(ramt));
+      return `<div class="bml"><div class="bml-h"><div class="gr"><b>${t('rbills')}</b><div class="mu sm">${t('rbcount').replace('{n}', bn(items.length))} · ${t('tot')} ${fm(total)}</div></div><button type="button" class="btn g s bml-add" data-a="rbadd">+ ${t('radd')}</button></div><div class="bml-list" role="list" aria-label="${esc(t('rbills'))}" tabindex="0">${items.map((x) => `<div class="bml-row" role="listitem"><span class="rbi">${ic(RTI[x.type])}</span><div class="gr"><b title="${esc(rname(x))}">${esc(rname(x))}</b><div class="mu sm">${bn(rpart(x).length)} ${t('members')}${x.note ? ' · ' + esc(x.note) : ''}</div></div><b class="bml-amt">${fm(ramt(x))}</b><span class="bml-act">${ico('rbedit', x.id, t('edit'), '✎')}${ico('rbdel', x.id, t('delete'), '✕')}</span></div>`).join('') || `<div class="bml-empty">${t('rnobill')}</div>`}</div></div>`;
     },
   };
   draw();

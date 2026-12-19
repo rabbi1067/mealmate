@@ -114,7 +114,7 @@ export async function sendMail(btn) {
     const result = await apiFetch('/api/statements/email', {
       method: 'POST',
       body: {
-        kind: ml.kind,
+        kind: ml.kind === 'stmt' ? 'settlement' : ml.kind,
         month: S.month,
         userIds: ml.sel,
         subject: ml.sub,

@@ -132,10 +132,10 @@ class CalendarAndBrandingTest extends TestSupport {
     @Test
     void retentionAtJan2027Keeps2025And2026() throws Exception {
         long member1 = userId("member1@test.local");
-        jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
-                + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2025-12", 20, 2.0);
-        jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
-                + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 20, 2.0);
+        jdbc.update("insert into meal_entries (id, user_id, month_key, day_no, meal_value, created_at, updated_at)"
+                + " values (950000001,?,?,?,?,current_timestamp,current_timestamp)", member1, "2025-12", 20, 2.0);
+        jdbc.update("insert into meal_entries (id, user_id, month_key, day_no, meal_value, created_at, updated_at)"
+                + " values (950000002,?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 20, 2.0);
 
         var counts = retention.purge(fixed("2027-01-01"));
         assertEquals(0, counts.get("meals"));

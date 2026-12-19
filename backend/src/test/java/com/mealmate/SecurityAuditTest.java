@@ -18,6 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * single-use, refresh revocation on block, authorization spot matrix.
  */
 class SecurityAuditTest extends TestSupport {
+    private static final java.util.concurrent.atomic.AtomicLong RESET_IDS =
+            new java.util.concurrent.atomic.AtomicLong(950_000_100L);
 
     @Test
     void jwtSecretFailFastInProd() {
@@ -127,9 +129,10 @@ class SecurityAuditTest extends TestSupport {
 
     private void insertReset(long userId, String email, String code, Instant expires) {
         fixtureJdbc.update("update password_resets set used=true where user_id=?", userId);
-        fixtureJdbc.update("insert into password_resets (user_id, code_hash, expires_at, used,"
-                        + " created_at, updated_at) values (?,?,?,?,current_timestamp,current_timestamp)",
-                userId, JwtService.sha256(email + ":" + code), Timestamp.from(expires), false);
+        fixtureJdbc.update("insert into password_resets (id, user_id, code_hash, expires_at, used,"
+                        + " created_at, updated_at) values (?,?,?,?,?,current_timestamp,current_timestamp)",
+                RESET_IDS.incrementAndGet(), userId, JwtService.sha256(email + ":" + code),
+                Timestamp.from(expires), false);
     }
 
     private void reset(String email, String code, String newPassword, int status) throws Exception {

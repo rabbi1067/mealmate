@@ -2,6 +2,7 @@
 import { CUR } from '../core/calendar.js';
 import { fm } from '../core/format.js';
 import { sum } from '../core/utils.js';
+import { balStatus } from './calc.js';
 import { notify } from './notifications.js';
 import { t } from '../i18n/i18n.js';
 import { RM, S, U, uf } from '../state/store.js';
@@ -30,13 +31,24 @@ export const rshare = (x, id) => {
 export const rdesc = (x) =>
   `${fm(ramt(x))} · ${x.split === 'equal' ? 'Equal (' + rpart(x).length + ')' : 'Custom (' + rpart(x).length + ')'}`;
 
+/* Dynamic room balance badge: Due when positive, Advance when overpaid,
+   Settled when zero. Never show a negative balance under a "Due" label. */
+export function rbal(due, tot, paid) {
+  const bs = balStatus(due, tot, paid);
+  if (bs.kind === 'owes') return { cls: bs.cls, kind: 'due', amt: bs.amt, text: `${t('due')} ${fm(bs.amt)}` };
+  if (bs.kind === 'gets') return { cls: bs.cls, kind: 'advance', amt: bs.amt, text: `${t('advance')} ${fm(bs.amt)}` };
+  return { cls: bs.cls, kind: 'settled', amt: 0, text: t('settled') };
+}
+
 export function rcalc(m) {
   const OR = { rent: 0, elec: 1, net: 2, other: 3 },
     items = RM.items
       .filter((x) => x.m === m && !x.del)
       .sort((a, b) => OR[a.type] - OR[b.type] || a.ts - b.ts),
     ids = new Set();
-  if (m === CUR) rmem().forEach((u) => ids.add(u.id));
+  /* Every active meal-sheet member belongs in the room roster in every
+     month, even before they are added to a bill or make a payment. */
+  rmem().forEach((u) => ids.add(u.id));
   items.forEach((x) => rpart(x).forEach((i) => ids.add(i)));
   Object.keys(RM.paid[m] || {}).forEach((k) => {
     const u = uf(+k);

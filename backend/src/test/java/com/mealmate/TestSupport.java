@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -55,6 +56,10 @@ abstract class TestSupport {
     @Autowired PasswordEncoder fixtureEncoder;
     final ObjectMapper json = new ObjectMapper();
     private static final AtomicInteger IP = new AtomicInteger(1);
+    /* Explicit ids for JDBC fixtures (ids are now sequence-assigned, with no
+       column default); kept far above Hibernate's test allocations. */
+    private static final AtomicLong RAW_IDS = new AtomicLong(900_000_000L);
+    private static long rawId() { return RAW_IDS.incrementAndGet(); }
 
     static String freshIp() { return "10.0." + (IP.incrementAndGet() / 250) + "." + (IP.get() % 250 + 1); }
 
@@ -87,9 +92,9 @@ abstract class TestSupport {
 
         // One WiFi network (retention must keep it).
         if (count("select count(*) from wifi_networks where ssid=?", "TestNet") == 0)
-            fixtureJdbc.update("insert into wifi_networks (ssid, password, security, hidden,"
-                            + " created_at, updated_at) values (?,?,?,?,current_timestamp,current_timestamp)",
-                    "TestNet", "TestWifi123!", "WPA", false);
+            fixtureJdbc.update("insert into wifi_networks (id, ssid, password, security, hidden,"
+                            + " created_at, updated_at) values (?,?,?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), "TestNet", "TestWifi123!", "WPA", false);
 
         ensureSetting("budget", "12000");
         ensureSetting("close_day", "1");
@@ -103,10 +108,10 @@ abstract class TestSupport {
 
     private long ensureUser(String name, String email, String role, String status, boolean mealSheet) {
         if (count("select count(*) from app_users where lower(email)=?", email) == 0) {
-            fixtureJdbc.update("insert into app_users (name, email, phone, address, role, status,"
+            fixtureJdbc.update("insert into app_users (id, name, email, phone, address, role, status,"
                             + " password_hash, meal_sheet_enabled, deleted, created_at, updated_at)"
-                            + " values (?,?,?,?,?,?,?,?,?,current_timestamp,current_timestamp)",
-                    name, email, "", "", role, status, fixtureEncoder.encode(PASSWORD),
+                            + " values (?,?,?,?,?,?,?,?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), name, email, "", "", role, status, fixtureEncoder.encode(PASSWORD),
                     mealSheet, false);
         } else {
             // Restore roster invariants a previous test may have toggled.
@@ -121,32 +126,32 @@ abstract class TestSupport {
     private void ensureMeal(long userId, String month, int day, double value) {
         if (count("select count(*) from meal_entries where user_id=? and month_key=? and day_no=?",
                 userId, month, day) == 0)
-            fixtureJdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value,"
-                            + " created_at, updated_at) values (?,?,?,?,current_timestamp,current_timestamp)",
-                    userId, month, day, value);
+            fixtureJdbc.update("insert into meal_entries (id, user_id, month_key, day_no, meal_value,"
+                            + " created_at, updated_at) values (?,?,?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), userId, month, day, value);
     }
 
     private void ensureBazar(long userId, String month, int day, double amount, String note) {
         if (count("select count(*) from bazar_entries where user_id=? and month_key=? and day_no=?",
                 userId, month, day) == 0)
-            fixtureJdbc.update("insert into bazar_entries (user_id, month_key, day_no, amount, note,"
-                            + " created_at, updated_at) values (?,?,?,?,?,current_timestamp,current_timestamp)",
-                    userId, month, day, amount, note);
+            fixtureJdbc.update("insert into bazar_entries (id, user_id, month_key, day_no, amount, note,"
+                            + " created_at, updated_at) values (?,?,?,?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), userId, month, day, amount, note);
     }
 
     private void ensurePayment(long userId, String month, int day, double amount) {
         if (count("select count(*) from payments where user_id=? and month_key=? and day_no=?",
                 userId, month, day) == 0)
-            fixtureJdbc.update("insert into payments (user_id, month_key, day_no, amount, note,"
-                            + " created_at, updated_at) values (?,?,?,?,?,current_timestamp,current_timestamp)",
-                    userId, month, day, amount, "");
+            fixtureJdbc.update("insert into payments (id, user_id, month_key, day_no, amount, note,"
+                            + " created_at, updated_at) values (?,?,?,?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), userId, month, day, amount, "");
     }
 
     private void ensureSetting(String key, String value) {
         if (count("select count(*) from app_settings where setting_key=?", key) == 0)
-            fixtureJdbc.update("insert into app_settings (setting_key, setting_value,"
-                            + " created_at, updated_at) values (?,?,current_timestamp,current_timestamp)",
-                    key, value);
+            fixtureJdbc.update("insert into app_settings (id, setting_key, setting_value,"
+                            + " created_at, updated_at) values (?,?,?,current_timestamp,current_timestamp)",
+                    rawId(), key, value);
         else
             fixtureJdbc.update("update app_settings set setting_value=? where setting_key=?",
                     value, key);

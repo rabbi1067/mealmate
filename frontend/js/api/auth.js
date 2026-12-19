@@ -1,6 +1,6 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
-import { clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
+import { applySignedInUser, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
 import { apiFetch, clearTokens, getRefreshToken, hasSession, isBackendWarm, revokeRefresh, sessionVersion, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
@@ -43,6 +43,8 @@ export async function apiLogin(e, p) {
   if (session !== sessionVersion()) return;
   clearApiData();
   setTokens(credentials.accessToken, credentials.refreshToken);
+  startSessionExpiry();
+  applySignedInUser(credentials.user);
   touchSession();
   S.page = 'dash';
   setMonth(CUR);
@@ -58,7 +60,11 @@ export async function loadSignedInWorkspace() {
   S.apiErr = '';
   draw();
   try {
-    await refreshBootstrap(S.month, true, { timeoutMs: 15000, fetchSummaries: false });
+    await refreshBootstrap(S.month, true, {
+      timeoutMs: isBackendWarm() ? 20000 : 75000,
+      fetchSummaries: false,
+      dashboardOnly: S.page === 'dash',
+    });
   } catch (error) {
     if (session !== sessionVersion()) return;
     if (error.status === 401 || error.status === 403) return apiLogout(t('sessionEnded'));
@@ -79,6 +85,7 @@ export async function apiRegister(v, p) {
     });
     if (d && d.accessToken) {
       setTokens(d.accessToken, d.refreshToken);
+      startSessionExpiry();
       if (d.user) S.user = d.user.id;
       S.page = S.page || 'dash';
       setMonth(CUR);
@@ -143,9 +150,40 @@ export async function apiChangePw(v) {
   }
 }
 export const IDLE_TIMEOUT_MS = 30 * 60_000;
+/* Absolute session lifetime persisted per browser (localStorage), so a still
+   valid access/refresh token cannot keep a session alive indefinitely. */
+export const SESSION_MAX_MS = 12 * 60 * 60_000;
+const expiryKey = 'mealmate-session-exp';
 const activityKey = 'mealmate-last-active';
 let lastActive = 0;
 let lastRecorded = 0;
+let memoryExpiry = 0;
+
+export function startSessionExpiry(now = Date.now()) {
+  memoryExpiry = now + SESSION_MAX_MS;
+  try {
+    globalThis.localStorage.setItem(expiryKey, String(memoryExpiry));
+  } catch (e) {}
+  return memoryExpiry;
+}
+
+export function isSessionExpired(now = Date.now()) {
+  if (!hasSession()) return false;
+  let deadline = 0;
+  try {
+    const stored = Number(globalThis.localStorage.getItem(expiryKey));
+    if (Number.isFinite(stored) && stored > 0) deadline = stored;
+  } catch (e) {}
+  /* The tab that started this session keeps its own deadline too, so a later
+     login in another tab cannot extend it (and another tab's logout cannot
+     silently drop it and grant a fresh window). */
+  if (memoryExpiry > 0) deadline = deadline ? Math.min(deadline, memoryExpiry) : memoryExpiry;
+  if (!deadline) {
+    // Existing session from before expiry tracking: start its absolute clock now.
+    return now >= startSessionExpiry(now);
+  }
+  return now >= deadline;
+}
 
 export function touchSession(now = Date.now()) {
   if (!hasSession()) return;
@@ -170,8 +208,12 @@ export function apiLogout(message = '') {
   revokeRefresh(token);
   lastActive = 0;
   lastRecorded = 0;
+  memoryExpiry = 0;
   try {
     for (const key of [activityKey, 'mealmate-page', 'mealmate-month']) sessionStorage.removeItem(key);
+  } catch (e) {}
+  try {
+    globalThis.localStorage.removeItem(expiryKey);
   } catch (e) {}
   clearApiData();
   clearSnapshots();

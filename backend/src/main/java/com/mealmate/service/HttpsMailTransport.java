@@ -28,8 +28,8 @@ public class HttpsMailTransport {
 
     HttpsMailTransport(RestClient.Builder builder, String apiKey, String from) {
         this.http = builder.baseUrl("https://api.resend.com").build();
-        this.apiKey = apiKey.strip();
-        this.from = from.strip();
+        this.apiKey = apiKey == null ? "" : apiKey.strip();
+        this.from = from == null ? "" : from.strip();
     }
 
     private static RestClient.Builder builder() {
@@ -54,6 +54,11 @@ public class HttpsMailTransport {
             // Keep provider bodies, addresses and credentials out of application logs.
             org.slf4j.LoggerFactory.getLogger(HttpsMailTransport.class)
                     .warn("Email provider rejected request with HTTP {}", error.getStatusCode().value());
+            return false;
+        } catch (RuntimeException error) {
+            // Timeouts, DNS and TLS failures must surface as a failed send, not crash the caller.
+            org.slf4j.LoggerFactory.getLogger(HttpsMailTransport.class)
+                    .warn("Email provider request failed: {}", MailService.failureDiagnostic(error));
             return false;
         }
     }

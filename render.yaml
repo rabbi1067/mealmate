@@ -79,7 +79,16 @@ services:
         sync: false
       - key: MAIL_PASSWORD
         sync: false
-      # HTTPS email for Render Free. Set both values in the Render dashboard.
+      # Port 587 uses STARTTLS. For port 465 set MAIL_SSL_ENABLE=true and
+      # MAIL_STARTTLS_ENABLE=false in the Render dashboard.
+      - key: MAIL_SSL_ENABLE
+        value: "false"
+      - key: MAIL_STARTTLS_ENABLE
+        value: "true"
+      # Preferred HTTPS email (not affected by outbound SMTP restrictions):
+      # set BOTH RESEND_API_KEY (resend.com) and MAIL_FROM (a Resend-verified
+      # sender, e.g. MealMate <statements@yourdomain>). When both are set they
+      # take priority over SMTP; if only one is set SMTP is used.
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM

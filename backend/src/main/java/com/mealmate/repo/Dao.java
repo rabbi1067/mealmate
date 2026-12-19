@@ -44,8 +44,8 @@ public class Dao {
         Object id;
         try { id = entity.getClass().getField("id").get(entity); }
         catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
-        if (id == null) { em.persist(entity); em.flush(); return entity; }
-        return em.merge(entity);
+        if (id == null) { em.persist(entity); return entity; }
+        return em.contains(entity) ? entity : em.merge(entity);
     }
 
     public <T> T find(Class<T> type, Long id) { return id == null ? null : em.find(type, id); }

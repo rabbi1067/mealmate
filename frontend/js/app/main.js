@@ -1,13 +1,20 @@
 // App bootstrap: register renderer/events, first draw, session restore.
 // Setup screen when no API base; developer footer only inside the app.
-import { apiLogout, isSessionIdle, loadSignedInWorkspace, setResetOpener, touchSession } from '../api/auth.js';
+import {
+  apiLogout,
+  isSessionExpired,
+  isSessionIdle,
+  loadSignedInWorkspace,
+  setResetOpener,
+  touchSession,
+} from '../api/auth.js';
 import { clearApiData, clearSnapshots, syncIfChanged } from '../api/bootstrap.js';
 import { apiMode, hasSession, onSessionRejected, warmBackend } from '../api/client.js';
 import { registerEvents } from './events.js';
 import { go } from './navigation.js';
 import { page } from './router.js';
 import { applyUrlToState, syncUrl } from './url.js';
-import { apiErrV, shell, tools } from '../components/layout.js';
+import { apiErrV, shell, skel, tools } from '../components/layout.js';
 import { logoImg } from '../components/logo.js';
 import { autoGrow, mailV } from '../components/mailer.js';
 import { modalV } from '../components/modal.js';
@@ -43,7 +50,7 @@ function renderApp() {
   const prevScroll = prevMc ? prevMc.scrollTop : 0;
   g('root').innerHTML =
     (S.restoring
-      ? restoringV()
+      ? cu() ? shell(S.apiErr ? apiErrV() : `<div role="status" aria-label="${t('loadingPage')}">${skel()}</div>`) : restoringV()
       : S.user
       ? cu()
         ? shell(page())
@@ -76,6 +83,10 @@ clearSnapshots();
 onSessionRejected(() => apiLogout(t('sessionEnded')));
 const urlMatch = applyUrlToState();
 const expireIfIdle = () => {
+  if (isSessionExpired()) {
+    apiLogout(t('sessionExpired'));
+    return true;
+  }
   if (!isSessionIdle()) return false;
   apiLogout(t('sessionIdle'));
   return true;
@@ -91,6 +102,10 @@ if (restoring) {
   S.restoring = true;
 }
 window.addEventListener('popstate', () => {
+  if (S.restoring) {
+    syncUrl();
+    return;
+  }
   applyUrlToState();
   if (S.user) go(undefined, { skipPush: true });
   else draw();

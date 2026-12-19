@@ -36,9 +36,16 @@ spring:
       ddl-auto: none # Flyway owns the schema (V1__init.sql, V2__indexes.sql)
     properties:
       hibernate:
+        id:
+          optimizer:
+            pooled:
+              # Pairs with the V5 sequence: INCREMENT BY 50, Hibernate treats
+              # each fetched value as the LOW id of a 50-id block. (The hi-based
+              # "pooled" strategy would overlap ids below the sequence value.)
+              preferred: pooled-lo
         jdbc:
           time_zone: Asia/Dhaka
-          batch_size: 50 # meal range/apply-all fills write many rows at once
+          batch_size: 50 # pooled sequence IDs + batching for bulk meal/audit writes
         order_inserts: true
         order_updates: true
   flyway:
@@ -52,15 +59,22 @@ spring:
     port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
     properties:
       mail:
         smtp:
-          auth: true
-          connectiontimeout: 5000
-          timeout: 5000
-          writetimeout: 5000
+          auth: ${MAIL_SMTP_AUTH:true}
+          # Longer than the old 5s: Render cold TLS handshakes can take a moment.
+          connectiontimeout: ${MAIL_SMTP_CONNECT_TIMEOUT_MS:10000}
+          timeout: ${MAIL_SMTP_TIMEOUT_MS:10000}
+          writetimeout: ${MAIL_SMTP_WRITE_TIMEOUT_MS:10000}
+          # 587 uses STARTTLS; port 465 requires MAIL_SSL_ENABLE=true and
+          # MAIL_STARTTLS_ENABLE=false.
+          ssl:
+            enable: ${MAIL_SSL_ENABLE:false}
           starttls:
-            enable: true
+            enable: ${MAIL_STARTTLS_ENABLE:true}
+            required: ${MAIL_STARTTLS_REQUIRED:true}
   jackson:
     time-zone: Asia/Dhaka
 management:

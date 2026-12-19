@@ -5,7 +5,11 @@ import java.time.Instant;
 
 @MappedSuperclass
 public abstract class BaseEntity {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+    /* One pooled sequence for every table: ids are assigned at persist time,
+       so writes can be JDBC-batched instead of flushing each IDENTITY row. */
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "mealmate_id_gen")
+    @SequenceGenerator(name = "mealmate_id_gen", sequenceName = "mealmate_global_seq", allocationSize = 50)
     public Long id;
 
     @Column(name = "created_at", nullable = false, updatable = false)

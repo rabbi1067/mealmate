@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clearTokens, setTokens } from '../js/api/client.js';
 import { CUR } from '../js/core/calendar.js';
+import { fm } from '../js/core/format.js';
 import { t } from '../js/i18n/i18n.js';
 import { bazarList } from '../js/pages/bazar.js';
 import { openBill, openBills } from '../js/pages/room-bills.js';
 import { roomOv } from '../js/pages/room.js';
+import { roomSt } from '../js/pages/room-statement.js';
+import { rbal, rcalc } from '../js/domain/room.js';
 import { BIG, BZ, MEALS, PAID, RM, S, SRV, U } from '../js/state/store.js';
 
 const MONTH = CUR;
@@ -79,24 +82,82 @@ function reset() {
   BIG.splice(0, BIG.length, ...big);
 }
 
-test('room overview keeps one bill action entry point and scales its bill columns', () => {
+test('room overview lists members with wrapped shares and no wide bill matrix', () => {
   reset();
   const html = roomOv();
   assert.doesNotMatch(html, /data-a="rbedit"/);
   assert.doesNotMatch(html, /data-a="rbdel"/);
   assert.doesNotMatch(html, /r-act/);
+  assert.doesNotMatch(html, /room-shares-table|class="rdt |min-width:2240px/);
   assert.equal((html.match(/data-a="rmanage"/g) || []).length, 1);
+  assert.equal((html.match(/data-a="rbadd"/g) || []).length, 1);
   assert.equal((html.match(/class="r-bill-chip"/g) || []).length, BILL_COUNT);
-  assert.match(html, /class="r-bills-bar" role="list" aria-label="[^"]+" tabindex="0"/);
-  assert.match(html, /class="rdt tw room-table-wrap"/);
-  assert.match(html, /class="rtb room-shares-table" style="min-width:2240px"/);
-  // Paid control appears once in the desktop table and once in mobile cards.
-  assert.equal((html.match(/data-a="rpaid"/g) || []).length, 6);
+  assert.match(html, /class="r-bills-bar" role="list" aria-label="[^"]+"/);
+  assert.doesNotMatch(html, /class="r-bills-bar"[^>]*tabindex/);
+  assert.equal((html.match(/class="r-mem" role="listitem"/g) || []).length, 3);
+  assert.equal((html.match(/class="r-share"/g) || []).length, 3 * BILL_COUNT);
+  // Paid appears once per member row (no duplicated desktop/mobile table).
+  assert.equal((html.match(/data-a="rpaid"/g) || []).length, 3);
+  assert.match(html, /class="r-mem r-mem-head"/);
 
   S.user = 2;
   const member = roomOv();
-  assert.doesNotMatch(member, /data-a="(?:rmanage|rbedit|rbdel)"/);
-  assert.doesNotMatch(member, /class="r-bill-chip"/);
+  assert.doesNotMatch(member, /data-a="(?:rmanage|rbedit|rbdel|rbadd|rpaid)"/);
+  assert.doesNotMatch(member, /r-ov-actions/);
+});
+
+test('room balance badges never label an overpaid or settled member as due', () => {
+  reset();
+  const total = rcalc(MONTH).rows[0].tot;
+  const advance = rbal(-(50000 - total), total, 50000);
+  assert.equal(advance.kind, 'advance');
+  assert.equal(advance.cls, 'ok');
+  assert.match(advance.text, /^Advance /);
+  assert.doesNotMatch(advance.text, /Due/);
+  const settled = rbal(0, total, total);
+  assert.equal(settled.kind, 'settled');
+  assert.match(settled.text, /^Settled$/);
+  const due = rbal(525, total, total - 525);
+  assert.equal(due.kind, 'due');
+  assert.match(due.text, /^Due ৳525$/);
+
+  RM.paid[MONTH] = { 1: 50000, 2: total, 3: total - 525 };
+  const html = roomOv();
+  assert.match(html, new RegExp(`class="ch ok">Advance ${fm(50000 - total).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<`));
+  assert.match(html, /class="ch ok">Settled</);
+  assert.match(html, /class="ch w">Due ৳525</);
+  assert.doesNotMatch(html, /Due -|Due ৳-/);
+
+  S.user = 1;
+  assert.match(roomSt(), /data-a="mailrm"/);
+  assert.doesNotMatch(roomSt(), /rmailrm/);
+  S.user = 2;
+  assert.doesNotMatch(roomSt(), /data-a="mailrm"/);
+});
+
+test('room roster includes every active meal-sheet member in every month', () => {
+  reset();
+  U.push(
+    { id: 4, n: 'New Member', r: 'member', s: 'active', ms: true, e: 'new@example.test' },
+    { id: 5, n: 'Blocked Member', r: 'member', s: 'blocked', ms: true, e: 'blocked@example.test' },
+    { id: 6, n: 'Off Sheet Member', r: 'member', s: 'active', ms: false, e: 'off@example.test' },
+  );
+  const other = '2025-01';
+  RM.paid[other] = { 4: 100 };
+  const past = rcalc(other);
+  assert.deepEqual(past.rows.map((r) => r.u.id), [1, 2, 3, 4]);
+  const newbie = past.rows.find((r) => r.u.id === 4);
+  assert.equal(newbie.tot, 0);
+  assert.equal(newbie.paid, 100);
+  assert.equal(rbal(newbie.due, newbie.tot, newbie.paid).kind, 'advance');
+
+  const cur = rcalc(MONTH);
+  const withNew = cur.rows.find((r) => r.u.id === 4);
+  assert.equal(withNew.tot, 0);
+  assert.equal(withNew.sh[501], 0);
+  const html = roomOv();
+  assert.match(html, /New Member/);
+  assert.match(html, new RegExp(t('rnoshare')));
 });
 
 test('manage bills list scrolls many bills and is the only edit/delete surface', () => {

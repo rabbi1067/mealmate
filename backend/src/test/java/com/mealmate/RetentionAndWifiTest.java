@@ -26,10 +26,10 @@ class RetentionAndWifiTest extends TestSupport {
     void retention2027Keeps2025And2026() throws Exception {
         long member1 = userId("member1@test.local");
         // fixtures already have 2025-06 + 2026-11 data; add explicit markers
-        jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
-                + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2025-12", 15, 2.0);
-        jdbc.update("insert into meal_entries (user_id, month_key, day_no, meal_value, created_at, updated_at)"
-                + " values (?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 15, 2.0);
+        jdbc.update("insert into meal_entries (id, user_id, month_key, day_no, meal_value, created_at, updated_at)"
+                + " values (950000012,?,?,?,?,current_timestamp,current_timestamp)", member1, "2025-12", 15, 2.0);
+        jdbc.update("insert into meal_entries (id, user_id, month_key, day_no, meal_value, created_at, updated_at)"
+                + " values (950000013,?,?,?,?,current_timestamp,current_timestamp)", member1, "2026-01", 15, 2.0);
 
         var counts = retention.purgeForYear(2027);
         assertEquals(0, counts.get("meals"));

@@ -284,9 +284,9 @@ class ProductionRulesTest extends TestSupport {
         mvc.perform(put("/api/settings").header("Authorization", bearer(sup))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"budget\":13500,\"closeDay\":1}"))
                 .andExpect(status().isOk());
-        jdbc.update("insert into activity_logs (actor_id, actor_name, actor_role, action, module, target,"
+        jdbc.update("insert into activity_logs (id, actor_id, actor_name, actor_role, action, module, target,"
                         + " before_text, after_text, month_key, ip, device, created_at, updated_at)"
-                        + " values (?,?,?,?,?,?,?,?,?, ?,?, current_timestamp, current_timestamp)",
+                        + " values (950000011,?,?,?,?,?,?,?,?,?, ?,?, current_timestamp, current_timestamp)",
                 adminId, "Admin One", "super", "Settlement edit", "settlement", "2027-09", "—", "x",
                 "2027-09", "1.2.3.4", "test-device");
 

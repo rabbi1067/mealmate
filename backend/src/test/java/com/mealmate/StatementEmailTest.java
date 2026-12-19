@@ -80,9 +80,9 @@ class StatementEmailTest extends TestSupport {
         when(mail.configured()).thenReturn(true);
         long member = userId(MEMBER1);
         fixtureJdbc.update("""
-                insert into room_bills (created_at, updated_at, month_key, bill_type, name,
+                insert into room_bills (id, created_at, updated_at, month_key, bill_type, name,
                   amount, split_mode, participant_ids, auto_split)
-                values (current_timestamp, current_timestamp, '2026-11', 'rent', 'Mars rent',
+                values (950000020, current_timestamp, current_timestamp, '2026-11', 'rent', 'Mars rent',
                   2500, 'equal', ?, false)
                 """, String.valueOf(member));
         mvc.perform(post("/api/statements/email")

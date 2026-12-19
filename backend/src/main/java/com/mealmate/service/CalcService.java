@@ -56,14 +56,21 @@ public class CalcService {
         double rate = totalMeals > 0 ? totalCost / totalMeals : 0;
         double totalPaid = payments.stream().mapToDouble(e -> e.amount).sum();
 
+        Map<Long, Double> mealsByUser = new HashMap<>();
+        for (MealEntry e : meals) mealsByUser.merge(e.userId, e.value, Double::sum);
+        Map<Long, Double> bazarByUser = new HashMap<>();
+        for (BazarEntry e : bazar) bazarByUser.merge(e.userId, e.amount, Double::sum);
+        Map<Long, Double> paidByUser = new HashMap<>();
+        for (Payment e : payments) paidByUser.merge(e.userId, e.amount, Double::sum);
+
         List<Map<String, Object>> rows = new ArrayList<>();
         double allocatedMeals = 0;
         long allocatedCents = 0;
         roster.sort(Comparator.comparing(u -> u.id));
         for (AppUser u : roster) {
-            double m = meals.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.value).sum();
-            double sp = bazar.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.amount).sum();
-            double paid = payments.stream().filter(e -> e.userId.equals(u.id)).mapToDouble(e -> e.amount).sum();
+            double m = mealsByUser.getOrDefault(u.id, 0.0);
+            double sp = bazarByUser.getOrDefault(u.id, 0.0);
+            double paid = paidByUser.getOrDefault(u.id, 0.0);
             // Allocate cumulative shares to whole paisa so member costs reconcile.
             allocatedMeals += m;
             long targetCents = Math.round(allocatedMeals * rate * 100);
@@ -98,18 +105,16 @@ public class CalcService {
                 .toList();
 
         Map<Long, List<Long>> participants = new LinkedHashMap<>();
-        Set<Long> ids = new LinkedHashSet<>();
         for (RoomBill b : bills) {
             List<Long> p = Boolean.TRUE.equals(b.autoSplit)
                     ? active.stream().map(u -> u.id).toList() : Views.parseIds(b.participantIds);
             participants.put(b.id, p);
-            ids.addAll(p);
         }
-        pays.forEach(p -> ids.add(p.userId));
 
+        // Every active meal-sheet user is in the room roster for every month,
+        // even before joining a bill or making a room payment.
         List<Map<String, Object>> rows = new ArrayList<>();
         for (AppUser u : active) {
-            if (!ids.contains(u.id)) continue;
             Map<String, Object> shares = new LinkedHashMap<>();
             double tot = 0;
             for (RoomBill b : bills) {

@@ -2,6 +2,7 @@ package com.mealmate.service;
 
 import com.mealmate.domain.AppUser;
 import com.mealmate.domain.BazarDate;
+import jakarta.annotation.PostConstruct;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+
+import java.util.Locale;
 
 /**
  * SMTP via MAIL_HOST/MAIL_PORT/MAIL_USERNAME/MAIL_PASSWORD (Gmail app password).
@@ -39,39 +42,108 @@ public class MailService {
     private final ObjectProvider<JavaMailSender> sender;
     private final AuditService audit;
     private final String host;
-    private final String from; // always MAIL_USERNAME — the one mailbox that sends everything
+    private final int port;
+    private final String from; // always MAIL_USERNAME - the one mailbox that sends everything
     private final String password;
     private final String logoUrl;
     private final HttpsMailTransport https;
 
     public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
                        String host, String username, String logoUrl) {
-        this.sender = sender; this.audit = audit; this.host = host;
-        this.from = username == null ? "" : username.trim();
-        this.password = null;
-        this.https = null;
-        this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
+        this(sender, audit, host, 0, username, null, logoUrl, null, false);
     }
 
     @Autowired
     public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
                        @Value("${spring.mail.host:}") String host,
+                       @Value("${spring.mail.port:587}") int port,
                        @Value("${spring.mail.username:}") String username,
                        @Value("${spring.mail.password:}") String password,
                        @Value("${mealmate.mail-logo-url:}") String logoUrl, HttpsMailTransport https) {
-        this.sender = sender; this.audit = audit; this.host = host;
+        this(sender, audit, host, port, username, password, logoUrl, https, true);
+    }
+
+    private MailService(ObjectProvider<JavaMailSender> sender, AuditService audit, String host, int port,
+                        String username, String password, String logoUrl, HttpsMailTransport https,
+                        boolean springWired) {
+        this.sender = sender; this.audit = audit;
+        this.host = host == null ? "" : host.trim();
+        this.port = port;
         this.from = username == null ? "" : username.trim();
         this.https = https;
-        this.password = password == null ? "" : password.trim();
+        this.password = normalizePassword(this.host, password);
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
     }
 
+    @PostConstruct
+    void logTransportChoice() {
+        if (https != null && https.enabled() && !https.configured())
+            log.warn("Resend mail is partially configured (set both RESEND_API_KEY and MAIL_FROM); using SMTP instead");
+        log.info("Email transport: {}", transportName());
+    }
+
+    /** Resend is used only when both API key and from-address are present. */
     public boolean configured() {
-        if (https != null && https.enabled()) return https.configured();
-        return host != null && !host.isBlank()
+        return httpsConfigured() || smtpConfigured();
+    }
+
+    boolean httpsConfigured() {
+        return https != null && https.configured();
+    }
+
+    boolean smtpConfigured() {
+        return !host.isBlank()
                 && !from.isBlank()
                 && (password == null || !password.isBlank())
                 && sender.getIfAvailable() != null;
+    }
+
+    public String transportName() {
+        if (httpsConfigured()) return "Resend HTTPS";
+        if (smtpConfigured()) return port > 0 ? "SMTP " + host + ":" + port : "SMTP " + host;
+        return "not configured";
+    }
+
+    /**
+     * Gmail app passwords are commonly pasted as four groups of four letters.
+     * Gmail ignores those spaces; SMTP auth does not, so strip them for Gmail
+     * hosts only (other providers may have meaningful spaces).
+     */
+    static String normalizePassword(String host, String password) {
+        if (password == null) return null;
+        String trimmed = password.trim();
+        String h = host == null ? "" : host.toLowerCase(Locale.ROOT);
+        if (h.contains("gmail") || h.contains("googlemail")) {
+            // App passwords are 16 letters, shown as "abcd efgh ijkl mnop".
+            // Also cope with Unicode spaces from a copy/paste.
+            String compact = trimmed.replaceAll("[\\s\\p{Z}]+", "");
+            if (compact.length() == 16 && compact.matches("[A-Za-z0-9]{16}")) return compact;
+        }
+        return trimmed;
+    }
+
+    /**
+     * Safe failure text for logs: exception chain plus a sanitized root cause.
+     * Never includes recipient addresses, credentials or provider secrets.
+     */
+    static String failureDiagnostic(Throwable error) {
+        if (error == null) return "unknown";
+        Throwable root = error;
+        for (int depth = 0; depth < 4 && root.getCause() != null && root.getCause() != root; depth++)
+            root = root.getCause();
+        StringBuilder out = new StringBuilder(error.getClass().getSimpleName());
+        if (root != error) out.append(" -> ").append(root.getClass().getSimpleName());
+        String message = root.getMessage();
+        if (message != null && !message.isBlank()) {
+            String safe = message.replaceAll("[\\r\\n\\t]+", " ")
+                    .replaceAll("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "<email>")
+                    .replaceAll("(?i)(password|passwd|secret|token|api[-_ ]?key)\\s*[=:]\\s*\\S+",
+                            "$1=<redacted>")
+                    .strip();
+            if (safe.length() > 180) safe = safe.substring(0, 180) + "...";
+            if (!safe.isEmpty()) out.append(": ").append(safe);
+        }
+        return out.toString();
     }
 
     public boolean sendBazarReminder(AppUser u, BazarDate d, String startDate) {
@@ -155,7 +227,7 @@ public class MailService {
             boolean sent = sendPasswordReset(name, email, code);
             if (!sent) log.info("Password reset email skipped or failed");
         } catch (Exception e) {
-            log.error("Password reset email failed: {}", e.getClass().getSimpleName());
+            log.error("Password reset email failed: {}", failureDiagnostic(e));
         }
     }
 
@@ -317,9 +389,9 @@ public class MailService {
     }
 
     private boolean send(String to, String subject, String text, String html) {
-        if (!configured()) { log.info("Mail not configured; email skipped"); return false; }
+        if (httpsConfigured()) return https.send(to, subject, text, html);
+        if (!smtpConfigured()) { log.info("Mail not configured; email skipped"); return false; }
         try {
-            if (https != null && https.enabled()) return https.send(to, subject, text, html);
             MimeMessage msg = sender.getObject().createMimeMessage();
             msg.setHeader("X-Entity-Ref-ID", java.util.UUID.randomUUID().toString());
             MimeMessageHelper h = new MimeMessageHelper(msg, true, "UTF-8");
@@ -331,7 +403,7 @@ public class MailService {
             sender.getObject().send(msg);
             return true;
         } catch (Exception e) {
-            log.error("Email transport failed: {}", e.getClass().getSimpleName());
+            log.error("Email transport failed via SMTP {}: {}", host, failureDiagnostic(e));
             return false;
         }
     }

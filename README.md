@@ -249,9 +249,10 @@ Secrets live **only** in env vars (Render dashboard / local `.env`) — never in
 | `ADMIN_PASSWORD` | first run | — | Initial Super Admin password (8+ chars, letter+number). Secret; remove after first login. |
 | `MAIL_LOGO_URL` | | — | Hosted logo URL for reminder emails (optional; text branding otherwise). |
 | `MAIL_HOST` | | `smtp.gmail.com` | SMTP host (optional email reminder). |
-| `MAIL_PORT` | | `587` | SMTP port (STARTTLS). |
+| `MAIL_PORT` | | `587` | SMTP port (STARTTLS). Port `465` needs `MAIL_SSL_ENABLE=true`, `MAIL_STARTTLS_ENABLE=false`. |
 | `MAIL_USERNAME` | | — | SMTP username / sending address. Empty disables email. |
-| `MAIL_PASSWORD` | | — | Gmail **app password** (see below). Secret. |
+| `MAIL_PASSWORD` | | — | Gmail **app password** (see below). Secret. Spaces pasted inside a Gmail app password are stripped automatically. |
+| `RESEND_API_KEY` + `MAIL_FROM` | | — | **Preferred on Render.** HTTPS email through Resend; used when **both** are set. `MAIL_FROM` must be a sender verified in Resend (e.g. `MealMate <statements@yourdomain>`). Partial values fall back to SMTP. |
 | `TZ` | | `Asia/Dhaka` | Timezone for dates, reminders, retention job. |
 
 ### Gmail app password (for `MAIL_PASSWORD`)
@@ -261,7 +262,16 @@ Secrets live **only** in env vars (Render dashboard / local `.env`) — never in
 3. Use the generated 16-character password as `MAIL_PASSWORD` and the Gmail
    address as `MAIL_USERNAME`. That one mailbox sends everything (shown to
    recipients as **MealMate**) — there is no separate from-address to set.
-   Never use the account's real password.
+   Never use the account's real password. Spaces copied with the app password
+   are stripped automatically; hosting providers that block outbound SMTP
+   (ports 25/465/587) require the HTTPS transport below instead.
+4. **If SMTP is blocked by the host (e.g. Render):** create a
+   [Resend](https://resend.com) API key, verify a sending domain/address, and
+   set **both** `RESEND_API_KEY` and `MAIL_FROM`. The app then sends over
+   HTTPS (`https://api.resend.com/emails`), which is not affected by SMTP
+   port blocks. The startup log prints the active transport
+   (`Email transport: Resend HTTPS` or `Email transport: SMTP host:port`) and
+   failures log a sanitized root cause without addresses or secrets.
 
 ## Email — keeping it out of spam
 

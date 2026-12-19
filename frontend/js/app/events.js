@@ -120,6 +120,7 @@ export function registerEvents() {
     const a = b.dataset.a,
       u = +b.dataset.u,
       id = +b.dataset.id;
+    if (S.restoring && !['out', 'apiretry'].includes(a)) return;
     if (isBackgroundWriting() && ['bedit', 'bdel', 'gedit', 'gdel', 'rbedit', 'rbdel', 'rpaid', 'cell', 'dayh'].includes(a)) {
       return toast(t('writePending'), 'info');
     }
@@ -661,6 +662,7 @@ export function registerEvents() {
     }, 120);
   });
   document.addEventListener('change', (e) => {
+    if (S.restoring) return;
     const a = e.target.dataset.a,
       v = e.target.value;
     if (['type', 'split'].includes(e.target.dataset.k) && S.modal && S.modal.after) {

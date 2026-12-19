@@ -102,6 +102,14 @@ const _mapUser = (u) => ({
   pic: _str(u.pic || u.photo),
   pw: '',
 });
+export function applySignedInUser(user) {
+  if (!user?.id) return;
+  const profile = _mapUser(user);
+  const index = U.findIndex((u) => u.id === profile.id);
+  if (index >= 0) U[index] = profile;
+  else U.push(profile);
+  S.user = profile.id;
+}
 const _mod = (m) => {
   m = String(m || '').toLowerCase();
   return m.includes('meal sheet') || m.includes('user')
@@ -232,46 +240,49 @@ export function applyBootstrap(d) {
       ts: _ts(x.ts),
     })),
   );
-  slice(
-    BDATE,
-    _arr(d.bazarDates).map((x) => ({
-      id: x.id,
-      u: x.userId,
-      m: x.month || m,
-      from: _day(x.from != null ? x.from : x.fromDay),
-      to: _day(x.to != null ? x.to : x.toDay),
-      note: _str(x.note),
-      ts: _ts(x.ts),
-    })),
-  );
-  slice(
-    SLIPS,
-    _arr(d.slips).map((x) => {
-      const direct = _str(x.img || x.imageData);
-      const hasImage =
-        x.hasImage !== undefined ? !!x.hasImage : !!direct;
-      if (x.id != null && x.hasImage === false) invalidateSlipImage(x.id);
-      return {
-        id: x.id,
-        u: x.userId,
-        m: x.month || m,
-        d: x.day != null ? _day(x.day) : undefined,
-        title: _str(x.title),
-        amt: +x.amount || 0,
-        note: _str(x.note),
-        img: direct,
-        hasImg: hasImage || !!direct,
-        ts: _ts(x.ts || x.createdAt),
-        ut: x.updatedAt ? _ts(x.updatedAt) : 0,
-      };
-    }),
-  );
   SRV.month = m;
   SRV.dashboard = _obj(d.dashboard) ? d.dashboard : null;
   SRV.analytics = _obj(d.analytics) ? d.analytics : null;
   SRV.settlement = _obj(d.settlement) ? d.settlement : null;
-  SRV.room = _obj(d.room) && Array.isArray(d.room.rows) ? d.room : null;
-  {
+  /* A dashboard-only payload omits slips, bazar dates, WiFi and room data.
+     Leave those collections untouched instead of wiping them; navigating to
+     one of those pages fetches the full payload before it renders. */
+  if (!d.dashboardOnly) {
+    slice(
+      BDATE,
+      _arr(d.bazarDates).map((x) => ({
+        id: x.id,
+        u: x.userId,
+        m: x.month || m,
+        from: _day(x.from != null ? x.from : x.fromDay),
+        to: _day(x.to != null ? x.to : x.toDay),
+        note: _str(x.note),
+        ts: _ts(x.ts),
+      })),
+    );
+    slice(
+      SLIPS,
+      _arr(d.slips).map((x) => {
+        const direct = _str(x.img || x.imageData);
+        const hasImage =
+          x.hasImage !== undefined ? !!x.hasImage : !!direct;
+        if (x.id != null && x.hasImage === false) invalidateSlipImage(x.id);
+        return {
+          id: x.id,
+          u: x.userId,
+          m: x.month || m,
+          d: x.day != null ? _day(x.day) : undefined,
+          title: _str(x.title),
+          amt: +x.amount || 0,
+          note: _str(x.note),
+          img: direct,
+          hasImg: hasImage || !!direct,
+          ts: _ts(x.ts || x.createdAt),
+          ut: x.updatedAt ? _ts(x.updatedAt) : 0,
+        };
+      }),
+    );
+    SRV.room = _obj(d.room) && Array.isArray(d.room.rows) ? d.room : null;
     WIFI.length = 0;
     WIFI.push(
       ..._arr(d.wifi).map((w) => ({
@@ -289,12 +300,12 @@ export function applyBootstrap(d) {
         ts: _ts(w.ts),
       })),
     );
+    slice(
+      RM.items,
+      _arr(_obj(d.room) ? d.room.items : []).map((x) => _roomItem(x, m)),
+    );
+    RM.paid[m] = _numMap(_obj(d.room) ? d.room.paid : null);
   }
-  slice(
-    RM.items,
-    _arr(_obj(d.room) ? d.room.items : []).map((x) => _roomItem(x, m)),
-  );
-  RM.paid[m] = _numMap(_obj(d.room) ? d.room.paid : null);
   {
     NOTE.length = 0;
     NOTE.push(
@@ -417,14 +428,20 @@ export function applyBootstrap(d) {
 }
 
 const _bootP = {};
+/* Monotonic request stamp so a slow response can never overwrite a newer
+   snapshot that landed while it was in flight. */
+let _reqSeq = 0;
 /* In-memory bootstrap cache per month: page navigation reuses it (no
    refetch, no skeleton); only a month change to an uncached month or a
    mutation (force) hits the network. Entries are timestamped so
    navigation can stale-while-revalidate (see app/navigation.js), and a
    mutation prunes every OTHER month: users/wifi/settings/logs are
    global, so another month's cached payload would otherwise go stale. */
-const _bootCache = new Map(); // month -> { d, t }
-export const hasBootstrap = (month) => _bootCache.has(month || S.month);
+const _bootCache = new Map(); // month -> { d, t, seq }
+export const hasBootstrap = (month) => {
+  const entry = _bootCache.get(month || S.month);
+  return !!entry && (!entry.d.dashboardOnly || S.page === 'dash');
+};
 export const bootstrapAge = (month) => {
   const e = _bootCache.get(month || S.month);
   return e ? Date.now() - e.t : Infinity;
@@ -450,7 +467,7 @@ export function suppressNotifications(ids) {
 }
 export function refreshBootstrap(month, force, opts = {}) {
   const m = month || S.month;
-  if (!force && _bootCache.has(m)) {
+  if (!force && hasBootstrap(m)) {
     const e = _bootCache.get(m);
     if (opts.apply !== false) {
       applyBootstrap(e.d);
@@ -458,12 +475,16 @@ export function refreshBootstrap(month, force, opts = {}) {
     }
     return Promise.resolve(e.d);
   }
-  if (!force && _bootP[m]) return _bootP[m];
+  const pKey = m + (opts.dashboardOnly ? ':dash' : '');
+  if (!force && _bootP[pKey]) return _bootP[pKey];
   const session = sessionVersion();
+  const reqId = ++_reqSeq;
   const p = (async () => {
     let d;
     try {
-      d = await apiFetch('/api/bootstrap?month=' + encodeURIComponent(m), { timeoutMs: opts.timeoutMs });
+      const query = new URLSearchParams({ month: m });
+      if (opts.dashboardOnly) query.set('dashboardOnly', 'true');
+      d = await apiFetch('/api/bootstrap?' + query, { timeoutMs: opts.timeoutMs });
       if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users)))
         throw new Error(
           S.lang === 'bn' ? 'সার্ভার থেকে ভুল তথ্য এসেছে। আবার চেষ্টা করুন।' : 'Invalid server response. Please try again.',
@@ -478,7 +499,14 @@ export function refreshBootstrap(month, force, opts = {}) {
     }
     if (session !== sessionVersion()) throw new Error('Session changed.');
     if (opts.accept && !opts.accept()) return d;
-    _bootCache.set(m, { d, t: Date.now() });
+    const cached = _bootCache.get(m);
+    /* Drop stale responses: a newer snapshot already cached, a newer full
+       request still in flight, or a dashboard-only payload that landed after
+       the user navigated to a data-heavy page. None of these may replace
+       what the current page needs or overwrite fresher data. */
+    if (cached && cached.seq > reqId) return d;
+    if (opts.dashboardOnly && (S.page !== 'dash' || _bootP[m])) return d;
+    _bootCache.set(m, { d, t: Date.now(), seq: reqId });
     if (opts.apply !== false && S.month === m) {
       applyBootstrap(d);
       S.apiErr = '';
@@ -508,9 +536,9 @@ export function refreshBootstrap(month, force, opts = {}) {
     }
     return d;
   })();
-  _bootP[m] = p;
+  _bootP[pKey] = p;
   const _clr = () => {
-    if (_bootP[m] === p) delete _bootP[m];
+    if (_bootP[pKey] === p) delete _bootP[pKey];
   };
   p.then(_clr, _clr);
   return p;
@@ -528,16 +556,22 @@ export const isMutating = () => _mutating > 0;
 let _syncBusy = false;
 export async function syncIfChanged(month) {
   const m = month || S.month;
-  if (_syncBusy || _mutating > 0 || !S.user) return false;
+  if (_syncBusy || _mutating > 0 || _bootP[m] || _bootP[m + ':dash'] || S.restoring || !S.user) return false;
   const seq = _mutSeq;
+  const reqId = ++_reqSeq;
   _syncBusy = true;
   try {
     const prev = _bootCache.get(m);
     const revision = prev?.d.revision;
     const query = new URLSearchParams({ month: m });
+    const dashboardOnly = prev?.d.dashboardOnly && S.page === 'dash';
+    if (dashboardOnly) query.set('dashboardOnly', 'true');
     if (revision) query.set('revision', revision);
     const d = await apiFetch('/api/bootstrap?' + query);
-    if (seq !== _mutSeq || _mutating > 0) return false;
+    if (seq !== _mutSeq || _mutating > 0 || _bootP[m] || _bootP[m + ':dash'] || _bootCache.get(m) !== prev ||
+        (dashboardOnly && S.page !== 'dash')) return false;
+    const cur = _bootCache.get(m);
+    if (cur && cur !== prev && cur.seq > reqId) return false;
     if (d?.unchanged === true) {
       if (prev) prev.t = Date.now();
       return false;
@@ -548,7 +582,7 @@ export async function syncIfChanged(month) {
       prev.t = Date.now();
       return false;
     }
-    _bootCache.set(m, { d, t: Date.now() });
+    _bootCache.set(m, { d, t: Date.now(), seq: reqId });
     if (S.month === m && _mutating === 0 && seq === _mutSeq) {
       applyBootstrap(d);
       S.apiErr = '';
@@ -689,9 +723,16 @@ function reconcileMutation(session) {
     if (session !== sessionVersion() || _mutating) return;
     const month = S.month;
     const seq = _mutSeq;
-    const accept = () => session === sessionVersion() && S.month === month && _mutSeq === seq && !_mutating;
+    const dash = S.page === 'dash';
+    const accept = () =>
+      session === sessionVersion() && S.month === month && _mutSeq === seq && !_mutating &&
+      (S.page === 'dash') === dash;
     try {
-      await refreshBootstrap(month, true, { accept, silent: true });
+      await refreshBootstrap(month, true, {
+        accept,
+        silent: true,
+        dashboardOnly: dash,
+      });
       if (accept() && S.user && !S.modal) draw();
     } catch {
       // Live sync will reconcile again after a transient read failure.
