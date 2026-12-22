@@ -3,6 +3,7 @@ import test from 'node:test';
 import { apiMutate, isMutating, refreshBootstrap, syncIfChanged } from '../js/api/bootstrap.js';
 import { clearTokens, setTokens } from '../js/api/client.js';
 import { mok } from '../js/components/modal.js';
+import { toast } from '../js/components/toast.js';
 import { S } from '../js/state/store.js';
 
 test('write acknowledgement supplies the real ID without waiting for the month reload', async () => {
@@ -41,7 +42,7 @@ test('live sync sends its revision and keeps data when the server returns unchan
   assert.equal(S.user, 2);
 });
 
-test('a background edit closes immediately and rolls back when the server rejects it', async () => {
+test('an optimistic edit closes immediately, toasts once, and rolls back non-destructively when rejected', async () => {
   const notices = [];
   const toastNode = () => ({ setAttribute() {}, querySelector: () => ({}), addEventListener() {} });
   globalThis.document = {
@@ -65,17 +66,20 @@ test('a background edit closes immediately and rolls back when the server reject
     S.modal = { dm: 1, fn: () => {
       amount = 200;
       write = apiMutate('/api/bazar/1', { method: 'PUT', rollback: () => { amount = 100; } });
+      toast('Saved');
     } };
     mok();
     assert.equal(S.modal, null);
     assert.equal(amount, 200);
     assert.equal(writes, 1);
-    assert.match(notices[0], /Waiting for the server/);
+    assert.match(notices[0], /Saved/);
+    assert.doesNotMatch(notices[0], /Waiting for the server/);
 
     releaseWrite(Response.json({ message: 'Conflict' }, { status: 409 }));
     await write;
     assert.equal(amount, 100);
     assert.match(notices[1], /Conflict/);
+    assert.equal(notices.length, 2);
     assert.equal(isMutating(), false);
   } finally {
     clearTokens();

@@ -30,7 +30,13 @@ export function openBudget() {
       if (!rl()) return t('rl');
       const o = CFG.budget;
       CFG.budget = x;
-      apiMutate('/api/settings', { method: 'PUT', body: { budget: x } });
+      apiMutate('/api/settings', {
+        method: 'PUT',
+        body: { budget: x },
+        rollback: () => {
+          if (CFG.budget === x) CFG.budget = o;
+        },
+      });
       log('Budget set', 'Monthly budget', null, `Budget: ${o}`, `Budget: ${x}`);
       toast(t('saved'));
     },
@@ -61,7 +67,13 @@ export function openCfg() {
       if (!rl()) return t('rl');
       const o = CFG.closeDay;
       CFG.closeDay = x;
-      apiMutate('/api/settings', { method: 'PUT', body: { closeDay: x } });
+      apiMutate('/api/settings', {
+        method: 'PUT',
+        body: { closeDay: x },
+        rollback: () => {
+          if (CFG.closeDay === x) CFG.closeDay = o;
+        },
+      });
       log('Close day set', 'Auto-close day', null, `Day: ${o}`, `Day: ${x}`);
       toast(t('saved'));
     },

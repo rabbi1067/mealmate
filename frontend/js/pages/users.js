@@ -1,6 +1,6 @@
 // Users panel: list, add/edit, block, delete, meal-sheet toggle.
 // Meal-sheet toggle default OFF for every new user.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
 import { av, ic } from '../components/icons.js';
 import { pagerH, srch } from '../components/layout.js';
 import { ask } from '../components/modal.js';
@@ -56,6 +56,8 @@ export function openUser(id) {
       if (er) return er;
       if (!id && !pwOk(v.pw || '')) return t('passbad');
       if (!rl()) return t('rl');
+      const prevUser = id ? { ...u } : undefined;
+      let created;
       if (id && S.modal.pic !== undefined) {
         const had = !!u.pic;
         log(
@@ -68,7 +70,7 @@ export function openUser(id) {
         u.pic = S.modal.pic;
       }
       if (!id) {
-        U.push({
+        created = {
           id: ++ids.uid,
           n: v.n,
           e: v.e,
@@ -78,7 +80,8 @@ export function openUser(id) {
           s: 'active',
           pw: v.pw,
           ms: false,
-        });
+        };
+        U.push(created);
         log('User add', v.n, null, '—', `${v.e} · ${v.ph} · ${v.r}`);
       } else {
         const bf2 = [],
@@ -92,8 +95,11 @@ export function openUser(id) {
         });
         log('User edit', u.n, null, bf2.join(' · ') || '—', af2.join(' · ') || 'no change');
       }
+      const optimistic = id ? { ...u } : undefined;
       apiMutate(id ? '/api/users/' + id : '/api/users', {
         method: id ? 'PUT' : 'POST',
+        created,
+        rollback: () => rollbackEntry(U, id ? u : created, prevUser, optimistic),
         body: Object.assign(
           { name: v.n, phone: v.ph, address: v.ad },
           sup || !id ? { email: v.e } : {},
@@ -119,8 +125,16 @@ export function blockUser(id) {
     t(b ? 'unblock' : 'block'),
     t(b ? 'unblockc' : 'blockc').replace('{n}', u.n),
     () => {
-      u.s = b ? 'active' : 'blocked';
-      apiMutate('/api/users/' + id + '/' + (b ? 'unblock' : 'block'), { method: 'POST', body: {} });
+      const prev = u.s,
+        next = b ? 'active' : 'blocked';
+      u.s = next;
+      apiMutate('/api/users/' + id + '/' + (b ? 'unblock' : 'block'), {
+        method: 'POST',
+        body: {},
+        rollback: () => {
+          if (u.s === next) u.s = prev;
+        },
+      });
       log(
         `User ${b ? 'unblock' : 'block'}`,
         u.n,
@@ -141,7 +155,8 @@ export function toggleMealSheet(id) {
   if (!x) return;
   if (!rl()) return toast(t('rl'));
   const o = x.ms === true;
-  x.ms = !o;
+  const next = !o;
+  x.ms = next;
   log(
     'Meal sheet ' + (x.ms ? 'on' : 'off'),
     x.n,
@@ -149,7 +164,13 @@ export function toggleMealSheet(id) {
     'Meal sheet: ' + (o ? 'ON' : 'OFF'),
     'Meal sheet: ' + (x.ms ? 'ON' : 'OFF'),
   );
-  apiMutate('/api/users/' + id + '/meal-sheet', { method: 'PUT', body: { enabled: x.ms } });
+  apiMutate('/api/users/' + id + '/meal-sheet', {
+    method: 'PUT',
+    body: { enabled: next },
+    rollback: () => {
+      if (x.ms === next) x.ms = o;
+    },
+  });
   toast(t('saved'));
   draw();
 }
@@ -189,7 +210,12 @@ export function delUser(id) {
         return t('typedel');
       if (!rl()) return t('rl');
       u.del = true;
-      apiMutate('/api/users/' + id, { method: 'DELETE' });
+      apiMutate('/api/users/' + id, {
+        method: 'DELETE',
+        rollback: () => {
+          u.del = false;
+        },
+      });
       log(pend ? 'User reject' : 'User delete', u.n, null, `Status: ${u.s}`, 'Deleted');
       toast(t('saved'));
     },

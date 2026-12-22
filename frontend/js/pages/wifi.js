@@ -1,5 +1,5 @@
 // WiFi page: cards with QR (lazy qrcode lib), add/edit, PNG download.
-import { apiMutate, patchWifiCache } from '../api/bootstrap.js';
+import { apiMutate, patchWifiCache, rollbackEntry } from '../api/bootstrap.js';
 import { ic, ico } from '../components/icons.js';
 import { toast } from '../components/toast.js';
 import { dOnly, fmtTm } from '../core/format.js';
@@ -131,6 +131,8 @@ export function openWifi(id) {
       if (WIFI.some((z) => z.ssid === s && z.id !== id)) return t('wfdup');
       if (!rl()) return t('rl');
       const pw = sec === 'nopass' ? '' : p;
+      const previous = x && { ...x };
+      let created;
       if (x) {
         const bf = [],
           af = [];
@@ -154,13 +156,20 @@ export function openWifi(id) {
         log('WiFi edit', s, null, bf.join(' · ') || '—', af.join(' · ') || 'no change');
         if (bf.length) wfNotify();
       } else {
-        WIFI.push({ id: ++ids.wifi, ssid: s, sec, pw, hidden: hid, u: S.user, ts: Date.now() });
+        created = { id: ++ids.wifi, ssid: s, sec, pw, hidden: hid, u: S.user, ts: Date.now() };
+        WIFI.push(created);
         log('WiFi add', s, null, '—', `Security: ${secL(sec)} · Password set`);
         wfNotify();
       }
       patchWifiCache();
+      const optimistic = x ? { ...x } : undefined;
       apiMutate(x ? '/api/wifi/' + x.id : '/api/wifi', {
         method: x ? 'PUT' : 'POST',
+        created,
+        rollback: () => {
+          rollbackEntry(WIFI, x || created, previous, optimistic);
+          patchWifiCache();
+        },
         body: { ssid: s, security: sec, password: pw, hidden: hid },
       });
       toast(t('saved'));

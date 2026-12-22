@@ -146,12 +146,15 @@ export function openSlip(id) {
       if (ti.length > 60 || /[<>]/.test(ti)) return t('badch');
       if (!x && !S.modal.img) return t('slipneed');
       if (!rl()) return t('rl');
-      let created;
+      let created,
+        snapshot,
+        stamp;
       if (x) {
+        snapshot = { title: x.title, ut: x.ut, img: x.img, hasImg: x.hasImg };
         const bf = x.title || '-';
         const imgChange = S.modal.img !== undefined;
         x.title = ti;
-        x.ut = Date.now();
+        x.ut = stamp = Date.now();
         if (imgChange) {
           x.img = S.modal.img;
           x.hasImg = !!S.modal.img;
@@ -189,9 +192,20 @@ export function openSlip(id) {
       apiMutate(x ? '/api/slips/' + x.id : '/api/slips', {
         method: x ? 'PUT' : 'POST',
         created,
+        rollback: () => {
+          if (x) {
+            if (x.ut !== stamp) return;
+            Object.assign(x, snapshot);
+            invalidateSlipImage(x.id);
+          } else {
+            const i = SLIPS.indexOf(created);
+            if (i >= 0) SLIPS.splice(i, 1);
+            invalidateSlipImage(created.id);
+          }
+        },
         body,
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();

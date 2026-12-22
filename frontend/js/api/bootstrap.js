@@ -438,10 +438,8 @@ let _reqSeq = 0;
    mutation prunes every OTHER month: users/wifi/settings/logs are
    global, so another month's cached payload would otherwise go stale. */
 const _bootCache = new Map(); // month -> { d, t, seq }
-export const hasBootstrap = (month) => {
-  const entry = _bootCache.get(month || S.month);
-  return !!entry && (!entry.d.dashboardOnly || S.page === 'dash');
-};
+export const hasBootstrap = (month) => !!_bootCache.get(month || S.month);
+export const isDashboardOnlyBootstrap = (month) => !!_bootCache.get(month || S.month)?.d?.dashboardOnly;
 export const bootstrapAge = (month) => {
   const e = _bootCache.get(month || S.month);
   return e ? Date.now() - e.t : Infinity;
@@ -467,13 +465,15 @@ export function suppressNotifications(ids) {
 }
 export function refreshBootstrap(month, force, opts = {}) {
   const m = month || S.month;
-  if (!force && hasBootstrap(m)) {
-    const e = _bootCache.get(m);
+  const cachedEntry = _bootCache.get(m);
+  /* Reuse an in-memory snapshot unless it is dashboard-only and the current
+     page needs the data-heavy collections (then fetch a full snapshot). */
+  if (!force && cachedEntry && (!cachedEntry.d.dashboardOnly || S.page === 'dash')) {
     if (opts.apply !== false) {
-      applyBootstrap(e.d);
+      applyBootstrap(cachedEntry.d);
       S.apiErr = '';
     }
-    return Promise.resolve(e.d);
+    return Promise.resolve(cachedEntry.d);
   }
   const pKey = m + (opts.dashboardOnly ? ':dash' : '');
   if (!force && _bootP[pKey]) return _bootP[pKey];
@@ -551,12 +551,17 @@ export function refreshBootstrap(month, force, opts = {}) {
    notifications, logs) changed too. */
 let _mutating = 0;
 let _mutSeq = 0;
-export const isMutating = () => _mutating > 0;
+/* Coalesced writes (meal +/- queue) hold live sync so a stale bootstrap
+   response can never overwrite an optimistic value while the PUT is in flight. */
+let _writeHold = 0;
+export const holdWrite = () => { _writeHold++; };
+export const releaseWrite = () => { _writeHold = Math.max(0, _writeHold - 1); };
+export const isMutating = () => _mutating > 0 || _writeHold > 0;
 
 let _syncBusy = false;
 export async function syncIfChanged(month) {
   const m = month || S.month;
-  if (_syncBusy || _mutating > 0 || _bootP[m] || _bootP[m + ':dash'] || S.restoring || !S.user) return false;
+  if (_syncBusy || isMutating() || _bootP[m] || _bootP[m + ':dash'] || S.restoring || !S.user) return false;
   const seq = _mutSeq;
   const reqId = ++_reqSeq;
   _syncBusy = true;
@@ -568,7 +573,7 @@ export async function syncIfChanged(month) {
     if (dashboardOnly) query.set('dashboardOnly', 'true');
     if (revision) query.set('revision', revision);
     const d = await apiFetch('/api/bootstrap?' + query);
-    if (seq !== _mutSeq || _mutating > 0 || _bootP[m] || _bootP[m + ':dash'] || _bootCache.get(m) !== prev ||
+    if (seq !== _mutSeq || isMutating() || _bootP[m] || _bootP[m + ':dash'] || _bootCache.get(m) !== prev ||
         (dashboardOnly && S.page !== 'dash')) return false;
     const cur = _bootCache.get(m);
     if (cur && cur !== prev && cur.seq > reqId) return false;
@@ -583,7 +588,7 @@ export async function syncIfChanged(month) {
       return false;
     }
     _bootCache.set(m, { d, t: Date.now(), seq: reqId });
-    if (S.month === m && _mutating === 0 && seq === _mutSeq) {
+    if (S.month === m && !isMutating() && seq === _mutSeq) {
       applyBootstrap(d);
       S.apiErr = '';
       return true;
@@ -660,14 +665,18 @@ export function invalidateMonthSummary(month) {
   }
 }
 
-let backgroundWriteSession;
-export const isBackgroundWriting = () => backgroundWriteSession === sessionVersion();
-
-export function rollbackEntry(items, entry, previous) {
+export function rollbackEntry(items, entry, previous, optimistic) {
   const index = items.indexOf(entry);
   if (index < 0) return;
-  if (previous) items[index] = previous;
-  else items.splice(index, 1);
+  if (!previous) {
+    items.splice(index, 1);
+    return;
+  }
+  /* Non-clobbering: a newer optimistic edit already changed this row, so a
+     failed earlier write must not revert it to an older snapshot. */
+  if (optimistic && JSON.stringify(entry) !== JSON.stringify(optimistic)) return;
+  for (const k of Object.keys(entry)) if (!(k in previous)) delete entry[k];
+  Object.assign(entry, previous);
 }
 
 export function apiMutate(path, opts = {}) {
@@ -682,50 +691,40 @@ export function apiMutate(path, opts = {}) {
       opts = { ...opts, body: { ...opts.body, reason } };
     }
   }
-  const modal = S.modal?._busy && S.modal.dm ? S.modal : null;
-  const background = modal && typeof opts.rollback === 'function';
-  if (background) {
-    modal._backgroundWrite = true;
-    backgroundWriteSession = session;
-  }
   _mutating++;
   invalidateMonthSummary(month);
-  const pending = (async () => {
+  return (async () => {
     try {
       const result = await apiFetch(path, opts);
       if (session !== sessionVersion()) return;
       if (opts.created && result?.entry?.id != null) opts.created.id = result.entry.id;
       _bootCache.delete(month);
-      if (background) toast(t('saved'));
     } catch (error) {
       if (session !== sessionVersion()) return;
-      if (background) opts.rollback();
-      toast(error.message || 'Error', 'err', true);
-      if (modal && !background) {
-        error._ui = error.message;
-        throw error;
+      if (typeof opts.rollback === 'function') {
+        try {
+          opts.rollback();
+        } catch (e) {}
       }
+      toast(error.message || 'Error', 'err', true);
     } finally {
-      if (background && backgroundWriteSession === session) backgroundWriteSession = undefined;
       _mutating = Math.max(0, _mutating - 1);
       if (session === sessionVersion()) reconcileMutation(session);
     }
-    if (S.user && (!modal || background) && !S.modal) draw();
+    if (S.user && !S.modal) draw();
   })();
-  if (modal) (modal._pendingWrites ||= []).push(pending);
-  return pending;
 }
 
 let reconcileTimer;
 function reconcileMutation(session) {
   clearTimeout(reconcileTimer);
   reconcileTimer = setTimeout(async () => {
-    if (session !== sessionVersion() || _mutating) return;
+    if (session !== sessionVersion() || isMutating()) return;
     const month = S.month;
     const seq = _mutSeq;
     const dash = S.page === 'dash';
     const accept = () =>
-      session === sessionVersion() && S.month === month && _mutSeq === seq && !_mutating &&
+      session === sessionVersion() && S.month === month && _mutSeq === seq && !isMutating() &&
       (S.page === 'dash') === dash;
     try {
       await refreshBootstrap(month, true, {

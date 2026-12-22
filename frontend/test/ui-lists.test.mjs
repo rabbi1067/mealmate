@@ -260,8 +260,8 @@ test('saving an edit opened from manage bills returns to the manage list', async
     assert.equal(target.amt, 18500);
     assert.equal(calls[0][0], '/api/room/bills/501');
     assert.equal(calls[0][1], 'PUT');
-    S.modal = null; // background-save path closes the editor before mok redraws
-    for (let i = 0; i < 40 && !S.modal; i++) await new Promise((r) => realSetTimeout(r, 5));
+    // Success returns straight to the manage list with no pending-write wait.
+    if (S.modal === form) S.modal = null;
     assert.equal(S.modal?.manage, true);
     assert.match(S.modal.pre(), /Updated house rent/);
     S.modal = null;

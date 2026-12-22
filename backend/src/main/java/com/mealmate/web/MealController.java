@@ -101,10 +101,12 @@ public class MealController extends Base {
         settings.assertMonthWritable(r.month(), r.reason());
         // Pre-validate every target so an OFF user rejects the whole request
         // before anything is written (no partial day update).
+        Map<Long, AppUser> loaded = usersByIds(
+                r.entries().stream().map(Dtos.MealEntryInput::userId).toList());
         Map<Long, AppUser> targets = new LinkedHashMap<>();
         for (Dtos.MealEntryInput in : r.entries()) {
             checkValue(in.value());
-            targets.computeIfAbsent(in.userId(), this::mealSheetUserOr403);
+            targets.computeIfAbsent(in.userId(), id -> mealSheetTarget(loaded.get(id)));
         }
         var existing = existingMeals(r.month(), r.day(), r.day(), targets.keySet());
         int changed = 0;
@@ -138,7 +140,8 @@ public class MealController extends Base {
         } else {
             if (r.userIds() == null || r.userIds().isEmpty())
                 throw ApiException.bad("Provide userIds or all=true.");
-            targets = r.userIds().stream().map(this::mealSheetUserOr403).toList();
+            Map<Long, AppUser> loaded = usersByIds(r.userIds());
+            targets = r.userIds().stream().map(id -> mealSheetTarget(loaded.get(id))).toList();
         }
         var existing = existingMeals(r.month(), r.fromDay(), r.toDay(), targets.stream().map(u -> u.id).distinct().toList());
         int changed = 0;
@@ -169,9 +172,23 @@ public class MealController extends Base {
             throw ApiException.bad("Meal value must be 0–5 in 0.25 steps.");
     }
 
-    /** Target must be an active user ON the meal sheet, else 403 MEAL_SHEET_DISABLED. */
-    private AppUser mealSheetUserOr403(Long userId) {
-        AppUser u = rosterUserOr400(userId);
+    private Map<Long, AppUser> usersByIds(Collection<Long> ids) {
+        Map<Long, AppUser> byId = new HashMap<>();
+        if (ids == null || ids.isEmpty()) return byId;
+        List<Long> distinct = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) return byId;
+        dao.query(AppUser.class, "select u from AppUser u where u.id in ?1", distinct)
+                .forEach(u -> byId.put(u.id, u));
+        return byId;
+    }
+
+    /** Same rules as Base#rosterUserOr400 + the meal-sheet ON gate, from a preloaded row. */
+    private AppUser mealSheetTarget(AppUser u) {
+        if (u == null || Boolean.TRUE.equals(u.deleted)) throw ApiException.notFound("User");
+        if ("pending".equals(u.status))
+            throw ApiException.bad("Pending users cannot be added to the meal sheet.");
+        if ("blocked".equals(u.status))
+            throw ApiException.bad("Blocked users cannot be added to the meal sheet.");
         if (!"active".equals(u.status))
             throw ApiException.bad(u.name + " is not an active user and cannot receive meals.");
         if (!Boolean.TRUE.equals(u.mealSheetEnabled))

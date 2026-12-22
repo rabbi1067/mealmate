@@ -14,7 +14,7 @@ import { registerEvents } from './events.js';
 import { go } from './navigation.js';
 import { page } from './router.js';
 import { applyUrlToState, syncUrl } from './url.js';
-import { apiErrV, shell, skel, tools } from '../components/layout.js';
+import { apiErrV, shell, tools } from '../components/layout.js';
 import { logoImg } from '../components/logo.js';
 import { autoGrow, mailV } from '../components/mailer.js';
 import { modalV } from '../components/modal.js';
@@ -49,13 +49,16 @@ function renderApp() {
   const prevMc = document.querySelector('.mc');
   const prevScroll = prevMc ? prevMc.scrollTop : 0;
   g('root').innerHTML =
-    (S.restoring
-      ? cu() ? shell(S.apiErr ? apiErrV() : `<div role="status" aria-label="${t('loadingPage')}">${skel()}</div>`) : restoringV()
-      : S.user
-      ? cu()
-        ? shell(page())
-        : `<div class="login">${apiErrV()}<p style="text-align:center;margin-top:14px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`
-      : loginV()) +
+    (cu()
+      ? /* Signed-in shell renders immediately (no skeleton trap): the page
+           shows whatever is already loaded and refreshes in place once the
+           bootstrap snapshot arrives. */
+        shell(page())
+      : S.restoring
+        ? restoringV()
+        : S.user
+          ? `<div class="login">${apiErrV()}<p style="text-align:center;margin-top:14px"><a class="lk" data-a="out">${t('logout')}</a></p></div>`
+          : loginV()) +
     modalV() +
     lbV() +
     mailV();

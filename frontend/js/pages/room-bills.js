@@ -36,10 +36,12 @@ export function openRoomPaid(uid) {
         notify(uid, 'info', 'nPaid', 'nPaidM', { b: old, a: x, w: cu().n }, 'room', m);
       apiMutate('/api/room/payments', {
         method: 'PUT',
-        rollback: () => { (RM.paid[m] ||= {})[uid] = old; },
+        rollback: () => {
+          if (((RM.paid[m] || {})[uid] ?? 0) === x) (RM.paid[m] = RM.paid[m] || {})[uid] = old;
+        },
         body: { month: m, userId: uid, amount: x },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();
@@ -163,18 +165,19 @@ export function openBill(id, type, back = false) {
         const bf = rdesc(x);
         Object.assign(x, rec, { ut: Date.now(), u: S.user });
         log('Room bill edit', `${rname(x)} · ${mlabelEn(m)}`, null, bf, rdesc(x));
-        notifyRoom(x);
       } else {
         const n = Object.assign({ id: ++ids.room, m, ts: Date.now(), u: S.user }, rec);
         created = n;
         RM.items.push(n);
         log('Room bill add', `${rname(n)} · ${mlabelEn(m)}`, null, '—', rdesc(n));
-        notifyRoom(n);
       }
+      const optimistic = x ? { ...x } : undefined;
+      if (x) notifyRoom(x);
+      else notifyRoom(created);
       apiMutate(x ? '/api/room/bills/' + x.id : '/api/room/bills', {
         method: x ? 'PUT' : 'POST',
         created,
-        rollback: () => rollbackEntry(RM.items, x || created, previous),
+        rollback: () => rollbackEntry(RM.items, x || created, previous, optimistic),
         body: {
           month: m,
           type,
@@ -187,8 +190,8 @@ export function openBill(id, type, back = false) {
           note,
         },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
-      if (back) Promise.all(S.modal?._pendingWrites || []).then(() => { if (!S.modal) openBills(); }, () => {});
+      toast(t('saved'));
+      if (back) openBills();
     },
   };
   draw();

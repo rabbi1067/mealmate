@@ -1,5 +1,5 @@
 // Meal-money payments ledger modals.
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
 import { ico } from '../components/icons.js';
 import { ask } from '../components/modal.js';
 import { toast } from '../components/toast.js';
@@ -73,9 +73,13 @@ export function openPays(uid) {
       apiMutate('/api/payments', {
         method: 'POST',
         created,
+        rollback: () => {
+          rollbackEntry(PAYS, created);
+          syncPaid(m, uid);
+        },
         body: { month: m, userId: uid, amount: a, note: nt },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();
@@ -102,6 +106,7 @@ export function openPayEdit(id) {
       if (v.a === '' || !(a > 0 && a <= 1e6)) return t('badamt');
       if (/[<>]/.test(nt) || nt.length > 60) return t('badch');
       if (!rl()) return t('rl');
+      const previous = { ...p };
       const oa = p.amt;
       p.amt = a;
       p.note = nt;
@@ -118,10 +123,16 @@ export function openPayEdit(id) {
         notify(p.u, 'info', 'nPaid', 'nPaidM', { b: oa, a, w: cu().n }, 'meals', m);
       apiMutate('/api/payments/' + p.id, {
         method: 'PUT',
+        rollback: () => {
+          if (JSON.stringify(p) !== JSON.stringify({ ...previous, amt: a, note: nt, ut: p.ut })) return;
+          Object.assign(p, previous);
+          syncPaid(m, p.u);
+          if (S.modal?.puid === p.u) draw();
+        },
         body: { month: m, userId: p.u, amount: a, note: nt },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
-      Promise.all(S.modal?._pendingWrites || []).then(() => openPays(p.u), () => {});
+      toast(t('saved'));
+      openPays(p.u);
     },
   };
   draw();
@@ -142,9 +153,17 @@ export function payDel(id) {
       log('Payment delete', `${u ? u.n : '—'} · ${mlabelEn(p.m)}`, null, `Payment: ${fm(p.amt)}`, 'Deleted');
       if (p.u !== S.user)
         notify(p.u, 'info', 'nPaid', 'nPaidM', { b: p.amt, a: 0, w: cu().n }, 'meals', p.m);
-      apiMutate('/api/payments/' + p.id, { method: 'DELETE' });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
-      Promise.all(S.modal?._pendingWrites || []).then(() => openPays(p.u), () => {});
+      apiMutate('/api/payments/' + p.id, {
+        method: 'DELETE',
+        rollback: () => {
+          if (!p.del) return;
+          p.del = false;
+          syncPaid(p.m, p.u);
+          if (S.modal?.puid === p.u) draw();
+        },
+      });
+      toast(t('saved'));
+      openPays(p.u);
     },
     t('delete'),
     1,

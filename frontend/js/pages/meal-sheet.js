@@ -1,7 +1,7 @@
 import { showPreviousReasons } from '../components/modal.js';
 // Meal Sheet page: grid/calendar, day editor, range fill.
-import { apiMutate, isBackgroundWriting, patchMealCache, syncIfChanged } from '../api/bootstrap.js';
-import { apiFetch } from '../api/client.js';
+import { apiMutate, holdWrite, patchMealCache, releaseWrite, syncIfChanged } from '../api/bootstrap.js';
+import { apiFetch, sessionVersion } from '../api/client.js';
 import { av } from '../components/icons.js';
 import { emptyState, kpi, srch } from '../components/layout.js';
 import { toast } from '../components/toast.js';
@@ -72,7 +72,7 @@ export function openDay(d, fu, value) {
       const o = (MEALS[m] = MEALS[m] || {});
       ch.forEach(([u, old, x]) => {
         const a = (o[u.id] = o[u.id] || []);
-        while (a.length < d) a.push(0);
+        while (a.length <= d) a.push(0);
         a[d] = x;
         patchMealCache(m, u.id, d, x);
         log('Meal edit', `${u.n} · ${fd(m, d + 1)}`, null, `Meals: ${old}`, `Meals: ${x}`);
@@ -89,7 +89,8 @@ export function openDay(d, fu, value) {
       });
       apiMutate('/api/meals/day', {
         method: 'PUT',
-        rollback: () => ch.forEach(([u, previous]) => {
+        rollback: () => ch.forEach(([u, previous, x]) => {
+          if (o[u.id]?.[d] !== x) return;
           o[u.id][d] = previous;
           patchMealCache(m, u.id, d, previous);
         }),
@@ -99,7 +100,7 @@ export function openDay(d, fu, value) {
           entries: ch.map(([u, , value]) => ({ userId: u.id, value })),
         },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();
@@ -111,7 +112,9 @@ export function openDay(d, fu, value) {
 }
 
 const _msSteps = [0, 0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
-const _stepTimers = {};
+/* Per-cell latest-value-wins queue: rapid +/- clicks update the sheet at
+   once and send one PUT per cell at a time, coalescing queued intermediates. */
+const _mealWrites = new Map();
 export const shiftMsDate = shiftDate;
 
 export const curMsDay = (m, D) =>
@@ -155,8 +158,64 @@ export function msDayBodyHtml(m, day, c, rows, lkd) {
 }
 
 let _lastSaveToast = 0;
+function maybeMealSync() {
+  if (_mealWrites.size || !S.user) return;
+  const m = S.month;
+  syncIfChanged(m).then((changed) => {
+    if (changed && S.user && S.page === 'meals' && S.month === m && !S.modal) draw();
+  });
+}
+function queueMealWrite(m, uid, day, d, old, value) {
+  const key = `${m}:${day}:${uid}`;
+  const session = sessionVersion();
+  let st = _mealWrites.get(key);
+  if (!st || st.session !== session) {
+    st = { m, uid, day, d, confirmed: old, latest: value, pending: undefined, busy: false, session };
+    _mealWrites.set(key, st);
+  }
+  st.latest = value;
+  st.pending = value;
+  if (!st.busy) void flushMealWrite(key, st);
+}
+async function flushMealWrite(key, st) {
+  st.busy = true;
+  holdWrite();
+  try {
+    while (st.pending !== undefined) {
+      const value = st.pending;
+      st.pending = undefined;
+      try {
+        await apiFetch('/api/meals/day', {
+          method: 'PUT',
+          body: { month: st.m, day: st.day, entries: [{ userId: st.uid, value }] },
+        });
+      } catch (e) {
+        if (st.session === sessionVersion()) {
+          const cur = MEALS[st.m]?.[st.uid]?.[st.d];
+          /* Roll back only when the cell still shows this queue's optimistic
+             value; a newer edit from another editor is never clobbered. */
+          if (cur === value || cur === st.latest) {
+            const arr = MEALS[st.m]?.[st.uid];
+            if (arr) arr[st.d] = st.confirmed;
+            patchMealCache(st.m, st.uid, st.d, st.confirmed);
+            const lv = g('lv');
+            if (lv && S.page === 'meals' && S.month === st.m) lv.innerHTML = mealsList();
+          }
+          toast(e.message || 'Error', 'err', true);
+        }
+        break;
+      }
+      if (st.session !== sessionVersion()) break;
+      st.confirmed = value;
+      if (MEALS[st.m]?.[st.uid]?.[st.d] === value) patchMealCache(st.m, st.uid, st.d, value);
+    }
+  } finally {
+    releaseWrite();
+  }
+  _mealWrites.delete(key);
+  maybeMealSync();
+}
 export function stepMeal(uid, dir) {
-  if (isBackgroundWriting()) return toast(t('writePending'), 'info');
   const m = S.month,
     c = calc(m);
   if (locked(m)) return toast(t('closedmsg'));
@@ -183,25 +242,7 @@ export function stepMeal(uid, dir) {
     _lastSaveToast = now;
     toast(t('saved'), 'ok', true);
   }
-  const key = `${m}:${day}:${uid}`;
-  clearTimeout(_stepTimers[key]);
-  _stepTimers[key] = setTimeout(async () => {
-    delete _stepTimers[key];
-    try {
-      await apiFetch('/api/meals/day', {
-        method: 'PUT',
-        body: { month: m, day, entries: [{ userId: uid, value: next }] },
-      });
-      patchMealCache(m, uid, d, next);
-      if (!Object.keys(_stepTimers).length) syncIfChanged(m);
-    } catch (e) {
-      a[d] = old;
-      patchMealCache(m, uid, d, old);
-      const lv2 = g('lv');
-      if (lv2) lv2.innerHTML = mealsList();
-      toast(e.message || 'Error', 'err', true);
-    }
-  }, 120);
+  queueMealWrite(m, uid, day, d, old, next);
 }
 
 export function mealsList() {
@@ -342,6 +383,7 @@ export function openRange(uid0) {
           method: 'POST',
           rollback: () => previous.forEach((values, uid) => values.forEach((value, index) => {
             const day = a - 1 + index;
+            if (o[uid]?.[day] !== x) return;
             o[uid][day] = value;
             patchMealCache(m, uid, day, value);
           })),
@@ -354,7 +396,7 @@ export function openRange(uid0) {
             all: v.who === 'all',
           },
         });
-      if (ch) if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      if (ch) toast(t('saved'));
     },
   };
   draw();

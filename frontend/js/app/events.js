@@ -3,7 +3,7 @@ import { dlMars } from '../pages/mars-statement.js';
 // Registered once from main.js.
 import { apiLogout, loadSignedInWorkspace } from '../api/auth.js';
 import { apiFetch, sessionVersion } from '../api/client.js';
-import { apiMutate, isBackgroundWriting, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
+import { apiMutate, touchMutation, patchWifiCache, refreshBootstrap, suppressNotifications } from '../api/bootstrap.js';
 import { apiMode } from '../api/client.js';
 import { go } from './navigation.js';
 import { syncUrl } from './url.js';
@@ -120,10 +120,6 @@ export function registerEvents() {
     const a = b.dataset.a,
       u = +b.dataset.u,
       id = +b.dataset.id;
-    if (S.restoring && !['out', 'apiretry'].includes(a)) return;
-    if (isBackgroundWriting() && ['bedit', 'bdel', 'gedit', 'gdel', 'rbedit', 'rbdel', 'rpaid', 'cell', 'dayh'].includes(a)) {
-      return toast(t('writePending'), 'info');
-    }
     if (a === 'mclose') {
       if (e.target === b && !(S.modal && S.modal._busy)) {
         S.modal = null;
@@ -339,8 +335,15 @@ export function registerEvents() {
             x = uf(u);
           if (!me || !x || (me.r !== 'super' && !(me.r === 'manager' && x.r === 'member')))
             return toast(t('perm'));
+          const previous = x.s;
           x.s = 'active';
-          apiMutate('/api/users/' + u + '/approve', { method: 'POST', body: {} });
+          apiMutate('/api/users/' + u + '/approve', {
+            method: 'POST',
+            body: {},
+            rollback: () => {
+              if (x.s === 'active') x.s = previous;
+            },
+          });
           log('User approve', x.n, null, 'Status: pending', 'Status: active');
           notify(x.id, 'ok', 'nWel', 'nWelM', {}, 'dash');
           toast(t('saved'));
@@ -365,7 +368,10 @@ export function registerEvents() {
               if (!isAdm() && x.u !== S.user) return toast(t('deny'));
               if (!rl()) return t('rl');
               x.del = true;
-              apiMutate('/api/slips/' + id, { method: 'DELETE' });
+              apiMutate('/api/slips/' + id, {
+                method: 'DELETE',
+                rollback: () => { x.del = false; },
+              });
               log(
                 'Slip delete',
                 `${x.title || 'Untitled'} · ${uname(x.u)}`,
@@ -373,7 +379,7 @@ export function registerEvents() {
                 'Image attached',
                 'Deleted',
               );
-              if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+              toast(t('saved'));
             },
             t('delete'),
             1,
@@ -407,9 +413,16 @@ export function registerEvents() {
             () => {
               if (!cu() || cu().r !== 'super') return toast(t('perm'));
               if (!rl()) return t('rl');
-              WIFI.splice(WIFI.indexOf(x), 1);
+              const index = WIFI.indexOf(x);
+              WIFI.splice(index, 1);
               patchWifiCache();
-              apiMutate('/api/wifi/' + id, { method: 'DELETE' });
+              apiMutate('/api/wifi/' + id, {
+                method: 'DELETE',
+                rollback: () => {
+                  if (WIFI.indexOf(x) < 0) WIFI.splice(Math.min(index, WIFI.length), 0, x);
+                  patchWifiCache();
+                },
+              });
               log(
                 'WiFi delete',
                 x.ssid,
@@ -566,12 +579,16 @@ export function registerEvents() {
               if (!isAdm()) return toast(t('deny'));
               if (!rl()) return t('rl');
               x.del = true;
-              const pending = apiMutate('/api/room/bills/' + id, {
-                method: 'DELETE', rollback: () => { x.del = false; },
+              apiMutate('/api/room/bills/' + id, {
+                method: 'DELETE',
+                rollback: () => { x.del = false; },
               });
               log('Room bill delete', `${rname(x)} · ${mlabelEn(x.m)}`, null, rdesc(x), 'Deleted');
-              if (!S.modal?._pendingWrites?.length) toast(t('saved'));
-              if (back) pending.then(() => { if (!S.modal) openBills(); }, () => {});
+              toast(t('saved'));
+              if (back) {
+                S.modal = null;
+                openBills();
+              }
             },
             t('delete'),
             1,
@@ -662,7 +679,6 @@ export function registerEvents() {
     }, 120);
   });
   document.addEventListener('change', (e) => {
-    if (S.restoring) return;
     const a = e.target.dataset.a,
       v = e.target.value;
     if (['type', 'split'].includes(e.target.dataset.k) && S.modal && S.modal.after) {

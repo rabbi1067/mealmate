@@ -133,13 +133,14 @@ export function openBz(id, uid) {
         BZ.push(created);
         log('Bazar add', `${uname(ou)} · ${fd(m, dd)}`, null, '—', sm(dd, a, nt));
       }
+      const optimistic = x ? { ...x } : undefined;
       apiMutate(x ? '/api/bazar/' + x.id : '/api/bazar', {
         method: x ? 'PUT' : 'POST',
         created,
-        rollback: () => rollbackEntry(BZ, x || created, previous),
+        rollback: () => rollbackEntry(BZ, x || created, previous, optimistic),
         body: { userId: ou, month: m, day: dd, amount: a, note: nt },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();
@@ -193,13 +194,14 @@ export function openBig(id) {
         BIG.push(created);
         log('Boro Bazar add', `${p} · ${fd(m, dd)}`, null, '—', sm(dd, p, q, a));
       }
+      const optimistic = x ? { ...x } : undefined;
       apiMutate(x ? '/api/boro-bazar/' + x.id : '/api/boro-bazar', {
         method: x ? 'PUT' : 'POST',
         created,
-        rollback: () => rollbackEntry(BIG, x || created, previous),
+        rollback: () => rollbackEntry(BIG, x || created, previous, optimistic),
         body: { month: m, product: p, quantity: q, amount: a, day: dd },
       });
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();

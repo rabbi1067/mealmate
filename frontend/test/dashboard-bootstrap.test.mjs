@@ -109,7 +109,9 @@ test('dashboard-only cache is not reused on a data-heavy page', async () => {
     assert.equal(hasBootstrap('2026-11'), true);
 
     S.page = 'room';
-    assert.equal(hasBootstrap('2026-11'), false);
+    // Cache-first navigation can paint the dashboard snapshot immediately...
+    assert.equal(hasBootstrap('2026-11'), true);
+    // ...while refreshBootstrap still fetches a full snapshot for data-heavy pages.
     await refreshBootstrap('2026-11', false, { fetchSummaries: false });
     assert.equal(urls.length, 2);
     assert.doesNotMatch(urls[1], /dashboardOnly/);

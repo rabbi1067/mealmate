@@ -1,6 +1,6 @@
 // Bazar Date duty schedule: Super Admin/Manager edit, Member view-only.
 // Unchanged duty ranges carry forward month to month (backend).
-import { apiMutate } from '../api/bootstrap.js';
+import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
 import { av, ico } from '../components/icons.js';
 import { ask } from '../components/modal.js';
 import { toast } from '../components/toast.js';
@@ -99,6 +99,7 @@ export function openBdate(id) {
           .replace('{n}', uf(ov.u) ? uf(ov.u).n : '—')
           .replace('{r}', bdRange(m, ov));
       if (!rl()) return t('rl');
+      const previous = x && { ...x };
       let created;
       if (x) {
         const bf = bdLabel(x),
@@ -116,13 +117,15 @@ export function openBdate(id) {
         if (uid !== S.user)
           notify(uid, 'info', 'nBDate', 'nBDateM', { r: bdRange(m, created), w: cu().n }, 'bazar', m);
       }
+      const optimistic = x ? { ...x } : undefined;
       apiMutate(x ? '/api/bazar-dates/' + x.id : '/api/bazar-dates', {
         method: x ? 'PUT' : 'POST',
         created,
+        rollback: () => rollbackEntry(BDATE, x || created, previous, optimistic),
         body: { userId: uid, month: m, fromDay: from, toDay: to, note: nt },
       });
       /* bazar-duty reminders are created by the backend cron */
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
   };
   draw();
@@ -138,16 +141,24 @@ export function delBdate(id) {
     () => {
       if (!isAdm()) return t('bddeny');
       if (!rl()) return t('rl');
-      const bf = bdLabel(x);
+      const bf = bdLabel(x),
+        prevUt = x.ut;
       x.del = true;
       x.ut = Date.now();
+      const stamp = x.ut;
       apiMutate('/api/bazar-dates/' + id + '?month=' + encodeURIComponent(x.m), {
         method: 'DELETE',
+        rollback: () => {
+          if (x.ut === stamp) {
+            x.del = false;
+            x.ut = prevUt;
+          }
+        },
       });
       log('Bazar date delete', `${uf(x.u) ? uf(x.u).n : '—'} · ${x.m}`, null, bf, 'Deleted');
       if (x.u !== S.user)
         notify(x.u, 'info', 'nBDateD', 'nBDateM', { r: bdRange(x.m, x), w: cu().n }, 'bazar', x.m);
-      if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+      toast(t('saved'));
     },
     t('delete'),
     1,
@@ -172,7 +183,13 @@ export function toggleBdMail() {
   if (!rl()) return toast(t('rl'));
   const o = !!CFG.bazarMail;
   CFG.bazarMail = !o;
-  apiMutate('/api/settings/email-reminders', { method: 'PUT', body: { enabled: CFG.bazarMail } });
+  apiMutate('/api/settings/email-reminders', {
+    method: 'PUT',
+    body: { enabled: CFG.bazarMail },
+    rollback: () => {
+      if (!!CFG.bazarMail === !o) CFG.bazarMail = o;
+    },
+  });
   log(
     'Bazar email reminders',
     'Email reminders (Bazar Date)',
@@ -180,6 +197,6 @@ export function toggleBdMail() {
     o ? 'ON' : 'OFF',
     CFG.bazarMail ? 'ON' : 'OFF',
   );
-  if (!S.modal?._pendingWrites?.length) toast(t('saved'));
+  toast(t('saved'));
   draw();
 }
