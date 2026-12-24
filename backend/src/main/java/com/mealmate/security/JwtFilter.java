@@ -1,7 +1,7 @@
 package com.mealmate.security;
 
-import com.mealmate.domain.AppUser;
 import com.mealmate.repo.Dao;
+import com.mealmate.service.UserSummary;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,7 +42,7 @@ public class JwtFilter extends OncePerRequestFilter {
         }
         AuthPrincipal hit = activeCache.get(id);
         if (hit != null) return hit;
-        AppUser u = dao.find(AppUser.class, id);
+        UserSummary u = dao.one(UserSummary.class, UserSummary.SELECT + " where u.id=?1", id);
         if (u == null || Boolean.TRUE.equals(u.deleted) || !"active".equals(u.status)) return null;
         AuthPrincipal fresh = new AuthPrincipal(u.id, u.email, u.role, u.name);
         activeCache.put(id, fresh);

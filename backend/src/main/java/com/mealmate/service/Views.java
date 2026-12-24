@@ -39,11 +39,29 @@ public final class Views {
     }
     public static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
 
+    /**
+     * User shape without the photo blob: only {@code hasPhoto} + {@code photoVersion}
+     * travel in bulk/identity payloads so every bootstrap/login/list response stays
+     * small. The data URL itself is fetched lazily from GET /api/users/{id}/photo.
+     */
     public static Map<String, Object> user(AppUser u) {
-        return map("id", u.id, "name", u.name, "email", u.email, "phone", u.phone, "address", u.address,
-                "role", u.role, "status", u.status, "mealSheetEnabled", Boolean.TRUE.equals(u.mealSheetEnabled),
-                "pic", u.photoData == null ? "" : u.photoData,
-                "createdAt", u.createdAt);
+        return user(u.id, u.name, u.email, u.phone, u.address, u.role, u.status,
+                Boolean.TRUE.equals(u.mealSheetEnabled),
+                u.photoData != null && !u.photoData.isBlank(), u.createdAt, u.updatedAt);
+    }
+    public static Map<String, Object> user(UserSummary u) {
+        return user(u.id, u.name, u.email, u.phone, u.address, u.role, u.status,
+                Boolean.TRUE.equals(u.mealSheetEnabled), Boolean.TRUE.equals(u.hasPhoto),
+                u.createdAt, u.updatedAt);
+    }
+    private static Map<String, Object> user(Long id, String name, String email, String phone, String address,
+                                            String role, String status, boolean mealSheetEnabled, boolean hasPhoto,
+                                            java.time.Instant createdAt, java.time.Instant updatedAt) {
+        return map("id", id, "name", name, "email", email, "phone", phone, "address", address,
+                "role", role, "status", status, "mealSheetEnabled", mealSheetEnabled,
+                "hasPhoto", hasPhoto,
+                "photoVersion", updatedAt == null ? 0L : updatedAt.toEpochMilli(),
+                "createdAt", createdAt);
     }
     public static Map<String, Object> meal(MealEntry e) {
         return map("id", e.id, "userId", e.userId, "month", e.month, "day", e.day, "value", e.value);

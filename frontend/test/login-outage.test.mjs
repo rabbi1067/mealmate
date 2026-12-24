@@ -1,13 +1,51 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { apiLogin, apiLogout, loadSignedInWorkspace } from '../js/api/auth.js';
+import { hasBootstrap } from '../js/api/bootstrap.js';
 import { hasSession } from '../js/api/client.js';
-import { S } from '../js/state/store.js';
+import { CUR } from '../js/core/calendar.js';
+import { S, U } from '../js/state/store.js';
+
+const signedInBootstrap = () => ({
+  month: CUR,
+  currentUser: {
+    id: 27,
+    name: 'Member One',
+    email: 'member@example.test',
+    role: 'member',
+    status: 'active',
+    mealSheetEnabled: true,
+  },
+  users: [
+    {
+      id: 27,
+      name: 'Member One',
+      email: 'member@example.test',
+      role: 'member',
+      status: 'active',
+      mealSheetEnabled: true,
+      hasPhoto: true,
+      photoVersion: 1700000000000,
+    },
+  ],
+  meals: {},
+  paid: {},
+  payments: [],
+  bazar: [],
+  boroBazar: [],
+  notifications: [],
+  activityLogs: [],
+  slips: [],
+  bazarDates: [],
+  wifi: [],
+  settings: { closeDay: 1, budget: 0, emailReminders: false },
+});
 
 function mockToast() {
   const popup = [];
   const node = () => ({
     children: [], setAttribute(){}, remove(){}, addEventListener(){}, querySelector(){return {};},
+    classList: { add(){}, remove(){} },
     appendChild(child){popup.push(child);}
   });
   const inline = {textContent:''};
@@ -51,7 +89,8 @@ test('sign-in completes before dashboard data and a failed dashboard load keeps 
     requests.push(path);
     urls.push(request.pathname + request.search);
     if (path === '/api/auth/login') {
-      assert.equal(request.search, '');
+      assert.equal(request.searchParams.get('bootstrap'), '1');
+      assert.equal(request.searchParams.get('month'), CUR);
       return json({accessToken: 'test-access', refreshToken: 'test-refresh'});
     }
     if (path === '/api/bootstrap') {
@@ -95,5 +134,78 @@ test('sign-in completes before dashboard data and a failed dashboard load keeps 
   } finally {
     apiLogout();
     globalThis.setTimeout = original;
+  }
+});
+
+test('inline login bootstrap paints the workspace without a second request', async () => {
+  mockToast();
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    const request = new URL(url, 'https://example.test');
+    urls.push(request.pathname + request.search);
+    if (request.pathname === '/api/auth/login') {
+      assert.equal(request.searchParams.get('bootstrap'), '1');
+      assert.equal(request.searchParams.get('month'), CUR);
+      return Response.json({
+        accessToken: 'test-access',
+        refreshToken: 'test-refresh',
+        user: signedInBootstrap().currentUser,
+        bootstrap: signedInBootstrap(),
+      });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+  try {
+    await apiLogin('member@example.test', 'test-password');
+    assert.equal(urls.length, 1, 'first paint must not wait for a separate bootstrap: ' + urls.join(','));
+    assert.match(urls[0], /^\/api\/auth\/login\?bootstrap=1&month=/);
+    assert.equal(hasSession(), true);
+    assert.equal(hasBootstrap(CUR), true);
+    assert.equal(S.restoring, false);
+    assert.equal(S.apiErr, '');
+    assert.equal(S.user, 27);
+    assert.equal(S.page, 'dash');
+    const me = U.find((u) => u.id === 27);
+    assert.equal(me.hp, true);
+    assert.equal(me.pv, 1700000000000);
+    assert.equal(me.pic, '');
+  } finally {
+    apiLogout();
+  }
+});
+
+test('an invalid inline bootstrap falls back to loading the workspace', async () => {
+  mockToast();
+  const urls = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url) => {
+    const request = new URL(url, 'https://example.test');
+    urls.push(request.pathname);
+    if (request.pathname === '/api/auth/login')
+      return Response.json({
+        accessToken: 'test-access',
+        refreshToken: 'test-refresh',
+        user: signedInBootstrap().currentUser,
+        bootstrap: {},
+      });
+    if (request.pathname === '/api/bootstrap') {
+      await gate;
+      return Response.json(signedInBootstrap());
+    }
+    return new Response('Not found', { status: 404 });
+  };
+  try {
+    await apiLogin('member@example.test', 'test-password');
+    assert.deepEqual(urls, ['/api/auth/login', '/api/bootstrap']);
+    assert.equal(S.restoring, 'workspace');
+    release();
+    await loadSignedInWorkspace();
+    assert.equal(S.restoring, false);
+    assert.equal(S.apiErr, '');
+    assert.equal(U.find((u) => u.id === 27).hp, true);
+    assert.equal(S.user, 27);
+  } finally {
+    apiLogout();
   }
 });

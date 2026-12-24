@@ -2,6 +2,7 @@
 // Server-truth only — an empty/absent collection means EMPTY, never a
 // local fallback. Every mutation re-bootstraps so the UI shows server truth.
 import { apiFetch, sessionVersion } from './client.js';
+import { clearPhotos, invalidatePhoto } from './photo-cache.js';
 import { clearSlipImages, invalidateSlipImage } from './slip-images.js';
 import { toast } from '../components/toast.js';
 import { draw } from '../core/render.js';
@@ -34,6 +35,7 @@ const _clearedNotes = new Set();
 export function clearApiData() {
   clearBootstrapCache();
   clearSlipImages();
+  clearPhotos();
   _clearedNotes.clear();
   U.length = 0;
   Object.keys(MEALS).forEach((k) => delete MEALS[k]);
@@ -100,6 +102,10 @@ const _mapUser = (u) => ({
   s: String(u.status || u.s || 'active').toLowerCase(),
   ms: u.mealSheetEnabled !== undefined ? !!u.mealSheetEnabled : u.ms !== undefined ? !!u.ms : false,
   pic: _str(u.pic || u.photo),
+  // Server user shape carries only hasPhoto + photoVersion; the data URL is
+  // loaded lazily by photo-cache.js (legacy payloads with an inline pic still work).
+  hp: u.hasPhoto !== undefined ? !!u.hasPhoto : !!(u.pic || u.photo),
+  pv: u.photoVersion != null ? u.photoVersion : 0,
   pw: '',
 });
 export function applySignedInUser(user) {
@@ -200,6 +206,8 @@ export function applyBootstrap(d) {
     if (!U.some((u) => u.id === c.id)) U.push(c);
     S.user = c.id;
   }
+  // A user whose photo was removed must drop any cached image immediately.
+  for (const u of U) if (!u.hp) invalidatePhoto(u.id);
   const _mm = _meals(d.meals);
   if (Object.keys(_mm).length) MEALS[m] = _mm;
   else delete MEALS[m];
@@ -438,6 +446,28 @@ let _reqSeq = 0;
    mutation prunes every OTHER month: users/wifi/settings/logs are
    global, so another month's cached payload would otherwise go stale. */
 const _bootCache = new Map(); // month -> { d, t, seq }
+/**
+ * Adopt a bootstrap payload that arrived inline with the login response
+ * (POST /api/auth/login?bootstrap=1&month=...). Stores it as the cached
+ * snapshot for that month and applies it, skipping the separate
+ * /api/bootstrap round-trip on first sign-in.
+ */
+export function seedBootstrap(d) {
+  if (!_obj(d) || (!_obj(d.currentUser) && !Array.isArray(d.users))) return false;
+  const m = /^\d{4}-\d{2}$/.test(d.month || '') ? d.month : S.month;
+  _mutSeq++;
+  try {
+    applyBootstrap(d);
+  } catch (e) {
+    // Malformed inline payload: leave no half-applied snapshot behind and
+    // let the caller fall back to the normal bootstrap fetch.
+    _bootCache.delete(m);
+    return false;
+  }
+  _bootCache.set(m, { d, t: Date.now(), seq: ++_reqSeq });
+  S.apiErr = '';
+  return true;
+}
 export const hasBootstrap = (month) => !!_bootCache.get(month || S.month);
 export const isDashboardOnlyBootstrap = (month) => !!_bootCache.get(month || S.month)?.d?.dashboardOnly;
 export const bootstrapAge = (month) => {
@@ -698,6 +728,11 @@ export function apiMutate(path, opts = {}) {
       const result = await apiFetch(path, opts);
       if (session !== sessionVersion()) return;
       if (opts.created && result?.entry?.id != null) opts.created.id = result.entry.id;
+      if (typeof opts.onSuccess === 'function') {
+        try {
+          opts.onSuccess(result);
+        } catch (e) {}
+      }
       _bootCache.delete(month);
     } catch (error) {
       if (session !== sessionVersion()) return;

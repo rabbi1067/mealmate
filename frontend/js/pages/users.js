@@ -1,6 +1,7 @@
 // Users panel: list, add/edit, block, delete, meal-sheet toggle.
 // Meal-sheet toggle default OFF for every new user.
 import { apiMutate, rollbackEntry } from '../api/bootstrap.js';
+import { invalidatePhoto, putPhoto } from '../api/photo-cache.js';
 import { av, ic } from '../components/icons.js';
 import { pagerH, srch } from '../components/layout.js';
 import { ask } from '../components/modal.js';
@@ -58,16 +59,20 @@ export function openUser(id) {
       if (!rl()) return t('rl');
       const prevUser = id ? { ...u } : undefined;
       let created;
-      if (id && S.modal.pic !== undefined) {
-        const had = !!u.pic;
+      // Capture the picker override before the modal closes (mok clears S.modal).
+      const picEdited = !!id && S.modal.pic !== undefined;
+      const newPic = picEdited ? S.modal.pic : undefined;
+      if (picEdited) {
+        const had = !!(u.pic || u.hp);
         log(
-          S.modal.pic ? 'Profile photo update' : 'Profile photo remove',
+          newPic ? 'Profile photo update' : 'Profile photo remove',
           u.n,
           null,
           had ? 'Photo: set' : 'Photo: none',
-          S.modal.pic ? 'Photo: set' : 'Photo: removed',
+          newPic ? 'Photo: set' : 'Photo: removed',
         );
-        u.pic = S.modal.pic;
+        u.pic = newPic;
+        u.hp = !!newPic;
       }
       if (!id) {
         created = {
@@ -105,8 +110,16 @@ export function openUser(id) {
           sup || !id ? { email: v.e } : {},
           sup && !self ? { role: v.r } : {},
           !id ? { mealSheetEnabled: false, password: v.pw } : {},
-          id && S.modal.pic !== undefined ? { pic: S.modal.pic } : {},
+          picEdited ? { pic: newPic } : {},
         ),
+        onSuccess: (res) => {
+          // Seed the lazy photo cache under the server's new photoVersion so the
+          // reconcile render shows the uploaded photo without another fetch.
+          const su = res && res.user;
+          if (!picEdited || !su || su.id == null) return;
+          if (newPic) putPhoto(su.id, su.photoVersion, newPic);
+          else invalidatePhoto(su.id);
+        },
       });
       toast(t('saved'));
     },

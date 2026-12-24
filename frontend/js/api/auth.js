@@ -1,6 +1,6 @@
 // Backend JWT auth calls. The password-reset opener is registered by
 // the auth page (setResetOpener) so this layer never imports a page.
-import { applySignedInUser, clearApiData, clearSnapshots, refreshBootstrap } from './bootstrap.js';
+import { applySignedInUser, clearApiData, clearSnapshots, refreshBootstrap, seedBootstrap } from './bootstrap.js';
 import { apiFetch, clearTokens, getRefreshToken, hasSession, isBackendWarm, revokeRefresh, sessionVersion, setTokens } from './client.js';
 import { aerr } from '../components/auth-feedback.js';
 import { loginToasts, toast } from '../components/toast.js';
@@ -21,7 +21,10 @@ export async function apiLogin(e, p) {
   const session = sessionVersion();
   let credentials;
   try {
-    credentials = await apiFetch('/api/auth/login', {
+    // Ask for the current month's bootstrap inline so the first signed-in
+    // paint needs one network round-trip instead of login + bootstrap.
+    const q = new URLSearchParams({ bootstrap: '1', month: CUR });
+    credentials = await apiFetch('/api/auth/login?' + q, {
       method: 'POST',
       body: { email: e, password: p },
       timeoutMs: isBackendWarm() ? 20000 : 75000,
@@ -51,7 +54,16 @@ export async function apiLogin(e, p) {
   S.note = '';
   S.restoring = 'workspace';
   toast(t('loginOk'), 'ok', true);
-  void loadSignedInWorkspace();
+  if (seedBootstrap(credentials.bootstrap)) {
+    // Inline bootstrap arrived with the login response: render the signed-in
+    // app immediately (still fall back to a fetch if it was missing/invalid).
+    S.loading = false;
+    S.restoring = false;
+    draw();
+    loginToasts(S.user);
+  } else {
+    void loadSignedInWorkspace();
+  }
 }
 
 export async function loadSignedInWorkspace() {

@@ -46,6 +46,13 @@ public class MiscController extends Base {
     /** Lightweight UptimeRobot keep-alive endpoint (supports GET & HEAD, never cached). */
     @RequestMapping(path = "/ping", method = {RequestMethod.GET, RequestMethod.HEAD})
     public org.springframework.http.ResponseEntity<Map<String, Object>> ping() {
+        // Touch the database with a tiny indexed lookup so the periodic keep-alive
+        // also keeps a pooled Supabase connection warm; a brief DB hiccup must not
+        // make the process-level keep-alive look down.
+        try {
+            dao.count("select count(s) from AppSetting s where s.key=?1", SettingsService.CLOSE_DAY);
+        } catch (RuntimeException ignored) {
+        }
         return org.springframework.http.ResponseEntity.ok()
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")
                 .body(Views.map("ok", true, "status", "UP", "time", Instant.now(clock)));
@@ -224,10 +231,15 @@ public class MiscController extends Base {
         String cacheKey = bootstrapRevision(me, m, ver, dashboardOnly);
         Map<String, Object> cached = bootCache.get(cacheKey);
         if (cached != null) return cached;
-        List<AppUser> allUsers = dao.all(AppUser.class);
-        AppUser current = allUsers.stream().filter(u -> me.id().equals(u.id)).findFirst()
-                .orElseGet(() -> userOr404(me.id()));
-        List<AppUser> users = allUsers.stream()
+        // Metadata-only projection: never load photo_data/password_hash for the roster.
+        List<UserSummary> allUsers = dao.query(UserSummary.class, UserSummary.SELECT + " order by u.id");
+        UserSummary current = allUsers.stream().filter(u -> me.id().equals(u.id)).findFirst()
+                .orElseGet(() -> {
+                    UserSummary cu = dao.one(UserSummary.class, UserSummary.SELECT + " where u.id=?1", me.id());
+                    if (cu == null || Boolean.TRUE.equals(cu.deleted)) throw ApiException.notFound("User");
+                    return cu;
+                });
+        List<UserSummary> users = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted))
                 .filter(u -> me.isAdmin() || "active".equals(u.status)).toList();
         List<MealEntry> mealEntries = dao.query(MealEntry.class,
@@ -242,9 +254,13 @@ public class MiscController extends Base {
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
         List<Notification> notifs = dao.queryLimit(Notification.class,
                 "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
+        // One settings read feeds both the settings view and the month-lock rule.
+        Map<String, Object> settingsView = settings.view();
+        Object cd = settingsView.get("closeDay");
+        String monthState = settings.monthState(m, cd instanceof Number n ? n.intValue() : 1);
         Map<String, Object> out = Views.map(
                 "month", m, "revision", cacheKey, "dashboardOnly", dashboardOnly,
-                "monthState", settings.monthState(m), "currentUser", Views.user(current),
+                "monthState", monthState, "currentUser", Views.user(current),
                 "users", users.stream().map(Views::user).toList(),
                 "meals", meals.matrix(m, mealEntries), "paid", paid,
                 "payments", payments.stream().map(Views::payment).toList(),
@@ -252,7 +268,7 @@ public class MiscController extends Base {
                 "boroBazar", boroEntries.stream().map(Views::boro).toList(),
                 "notifications", notifs.stream().map(Views::notification).toList(),
                 "activityLogs", queryActivityLogs(me, null, null, null, null, dashboardOnly ? 5 : 200),
-                "settings", settings.view(),
+                "settings", settingsView,
                 "settlement", calc.settlement(m, allUsers, mealEntries, bazarEntries, boroEntries, payments));
         if (!dashboardOnly) {
             out.put("slips", dao.query(Object[].class,

@@ -1,0 +1,133 @@
+package com.mealmate;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Latency regressions: the first signed-in paint must not ship profile photo
+ * blobs with every bulk payload, and login can carry the current month's
+ * bootstrap inline so the client avoids a second round-trip.
+ */
+class LatencyRegressionTest extends TestSupport {
+    private static final String PIC = "data:image/png;base64,iVBORw0KGgo=";
+
+    @Test
+    void loginReturnsInlineBootstrapWithoutPhotoBlobs() throws Exception {
+        String body = mvc.perform(post("/api/auth/login")
+                        .param("bootstrap", "1").param("month", "2026-11")
+                        .header("X-Forwarded-For", freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.user.pic").doesNotExist())
+                .andExpect(jsonPath("$.user.hasPhoto").isBoolean())
+                .andExpect(jsonPath("$.bootstrap.month").value("2026-11"))
+                .andExpect(jsonPath("$.bootstrap.currentUser.id").isNumber())
+                .andExpect(jsonPath("$.bootstrap.currentUser.pic").doesNotExist())
+                .andExpect(jsonPath("$.bootstrap.users[0].pic").doesNotExist())
+                .andExpect(jsonPath("$.bootstrap.users[0].hasPhoto").isBoolean())
+                .andExpect(jsonPath("$.bootstrap.settings.closeDay").value(1))
+                .andExpect(jsonPath("$.bootstrap.slips").isArray())
+                .andExpect(jsonPath("$.bootstrap.room.rows").isArray())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode bootstrap = json.readTree(body).get("bootstrap");
+        for (JsonNode u : bootstrap.get("users")) {
+            if (u.has("pic") || u.has("photoData"))
+                throw new AssertionError("bulk user payload must not embed photo bytes: " + u);
+            if (!u.has("photoVersion"))
+                throw new AssertionError("bulk user payload must carry photoVersion: " + u);
+        }
+    }
+
+    @Test
+    void profilePhotosAreLazyAndAccessControlled() throws Exception {
+        String admin = token(ADMIN);
+        String m1 = token(MEMBER1);
+        String m2 = token(MEMBER2);
+        long m1Id = userId(MEMBER1);
+        long m3Id = userId(MEMBER3);
+        try {
+            // Uploading a photo returns metadata only and a fresh version.
+            mvc.perform(put("/api/users/" + m1Id).header("Authorization", bearer(m1))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"pic\":\"" + PIC + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user.hasPhoto").value(true))
+                    .andExpect(jsonPath("$.user.pic").doesNotExist())
+                    .andExpect(jsonPath("$.user.photoVersion").isNumber());
+
+            // List and bootstrap carry only hasPhoto/photoVersion, never bytes.
+            mvc.perform(get("/api/users").header("Authorization", bearer(admin)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.users[0].pic").doesNotExist())
+                    .andExpect(jsonPath("$.users[0].hasPhoto").isBoolean());
+            mvc.perform(get("/api/bootstrap?month=2026-11").header("Authorization", bearer(m2)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(not(containsString(PIC))))
+                    .andExpect(jsonPath("$.users[0].pic").doesNotExist());
+
+            // Any active signed-in user can lazily fetch an active user's photo.
+            mvc.perform(get("/api/users/" + m1Id + "/photo").header("Authorization", bearer(m2)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(m1Id))
+                    .andExpect(jsonPath("$.imageData").value(PIC));
+            mvc.perform(get("/api/users/" + m1Id + "/photo").header("Authorization", bearer(m1)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.imageData").value(PIC));
+            mvc.perform(get("/api/users/999999999/photo").header("Authorization", bearer(m2)))
+                    .andExpect(status().isNotFound());
+
+            // Blocked users' photos disappear for members but remain for admins.
+            mvc.perform(put("/api/users/" + m3Id).header("Authorization", bearer(admin))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"pic\":\"" + PIC + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user.hasPhoto").value(true));
+            mvc.perform(post("/api/users/" + m3Id + "/block").header("Authorization", bearer(admin)))
+                    .andExpect(status().isOk());
+            try {
+                mvc.perform(get("/api/users/" + m3Id + "/photo").header("Authorization", bearer(m2)))
+                        .andExpect(status().isNotFound());
+                mvc.perform(get("/api/users/" + m3Id + "/photo").header("Authorization", bearer(admin)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.imageData").value(PIC));
+            } finally {
+                mvc.perform(post("/api/users/" + m3Id + "/unblock").header("Authorization", bearer(admin)))
+                        .andExpect(status().isOk());
+                mvc.perform(put("/api/users/" + m3Id).header("Authorization", bearer(admin))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"pic\":\"\"}"))
+                        .andExpect(status().isOk());
+            }
+
+            // Removing a photo clears hasPhoto and makes the lazy endpoint 404.
+            mvc.perform(put("/api/users/" + m1Id).header("Authorization", bearer(m1))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"pic\":\"\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user.hasPhoto").value(false));
+            mvc.perform(get("/api/users/" + m1Id + "/photo").header("Authorization", bearer(m2)))
+                    .andExpect(status().isNotFound());
+        } finally {
+            mvc.perform(put("/api/users/" + m1Id).header("Authorization", bearer(admin))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"pic\":\"\"}"));
+        }
+    }
+
+    @Test
+    void pingTouchesDatabaseAndStaysUp() throws Exception {
+        mvc.perform(get("/api/ping"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+}

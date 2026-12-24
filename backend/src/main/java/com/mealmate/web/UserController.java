@@ -5,6 +5,7 @@ import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.service.AuditService;
 import com.mealmate.service.MailService;
+import com.mealmate.service.UserSummary;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -35,11 +36,31 @@ public class UserController extends Base {
     @GetMapping
     public Map<String, Object> list() {
         AuthPrincipal me = me();
-        List<Map<String, Object>> users = dao.all(AppUser.class).stream()
+        // Metadata-only projection: the user list never needs photo blobs or password hashes.
+        List<Map<String, Object>> users = dao.query(UserSummary.class, UserSummary.SELECT + " order by u.id").stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted))
                 .filter(u -> me.isAdmin() || "active".equals(u.status))
                 .map(Views::user).toList();
         return Views.map("users", users);
+    }
+
+    /**
+     * Lazy profile photo fetch. Bulk payloads carry only {@code hasPhoto} +
+     * {@code photoVersion}; the data URL itself is loaded on demand here.
+     * Members only see active users (mirrors the roster visibility rule).
+     */
+    @GetMapping("/{id}/photo")
+    @Transactional(readOnly = true)
+    public Map<String, Object> photo(@PathVariable Long id) {
+        AuthPrincipal me = me();
+        List<Object[]> rows = dao.query(Object[].class,
+                "select u.photoData, u.status, u.deleted from AppUser u where u.id=?1", id);
+        Object[] r = rows.isEmpty() ? null : rows.get(0);
+        if (r == null || Boolean.TRUE.equals(r[2])) throw ApiException.notFound("User");
+        if (me.isMember() && !"active".equals(r[1])) throw ApiException.notFound("User");
+        String data = r[0] instanceof String s ? s : null;
+        if (data == null || data.isBlank()) throw ApiException.notFound("Profile photo");
+        return Views.map("id", id, "imageData", data);
     }
 
     /** Super only. mealSheetEnabled defaults OFF for every role unless explicitly given;
@@ -101,6 +122,8 @@ public class UserController extends Base {
             if (r.mealSheetEnabled() != null) u.mealSheetEnabled = r.mealSheetEnabled();
         }
         dao.save(u);
+        // Flush now so @PreUpdate fills updatedAt before Views.user derives photoVersion.
+        dao.flush();
         // Blocking / demoting / re-emailing must kill existing sessions at once:
         // refresh tokens are revoked here and JwtFilter re-validates every access
         // token against the live user row (status/role/email) on each request.
@@ -157,6 +180,7 @@ public class UserController extends Base {
         String before = "Status: " + u.status;
         u.status = status;
         dao.save(u);
+        dao.flush();
         if ("blocked".equals(status))
             dao.update("update RefreshToken t set t.revoked=true where t.userId=?1", id);
         audit.log(action, "user", u.name, before, "Status: " + status);
@@ -185,6 +209,7 @@ public class UserController extends Base {
         boolean before = Boolean.TRUE.equals(u.mealSheetEnabled);
         u.mealSheetEnabled = r.enabled();
         dao.save(u);
+        dao.flush();
         audit.log("Meal sheet toggle", "user", u.name,
                 "mealSheetEnabled: " + before, "mealSheetEnabled: " + r.enabled());
         return Views.map("user", Views.user(u));

@@ -71,7 +71,7 @@ export function pagerH({ page, total, size, sizes, pAct, sAct }) {
   return `<div class="pager"><span class="pager-count mu sm">${info}</span>${nav}<label class="pager-sz"><span class="mu sm">${t('perPage')}</span><select data-a="${sAct}">${sizes.map((n) => `<option value="${n}" ${n === size ? 'selected' : ''}>${bn(n)}</option>`).join('')}</select></label></div>`;
 }
 
-export function shell(pageHtml) {
+function navParts() {
   const me = cu(),
     M = me.r === 'member',
     G = [
@@ -95,5 +95,25 @@ export function shell(pageHtml) {
     lab = (n) => t(n[0] === 'log' && M ? 'logm' : n[0]),
     btn = (n) =>
       `<button class="nv ${PR.includes(n[0]) ? '' : 'mx'} ${S.page === n[0] ? 'on' : ''}" data-a="nav" data-p="${n[0]}" title="${esc(lab(n))}">${ic(n[1])}<span class="w">${lab(n)}</span><span class="n">${t('n_' + n[0])}</span></button>`;
-  return `<div class="app ${S.sbMin ? 'sb-min' : ''}"><aside class="${S.sbMin ? 'min' : ''}"><div class="sb-top"><div class="logo">${S.sbMin ? logoImg('icon') : logoImg('h')}</div><button type="button" class="sb-tog" data-a="sbtog" title="${esc(S.sbMin ? t('expand') : t('collapse'))}" aria-label="${esc(S.sbMin ? t('expand') : t('collapse'))}">${ic(S.sbMin ? 'chevR' : 'chevL')}</button></div>${G.map((g, i) => `<div class="ngl">${GL[i]}</div>${g.map(btn).join('')}`).join('')}<div class="spc"></div><button type="button" class="nv out" data-a="out" title="${esc(t('logout'))}">${ic('out')}<span class="w">${t('logout')}</span></button><button class="nv more ${ex.some((n) => S.page === n[0]) ? 'on' : ''}" data-a="more">${ic('grid')}<span class="n">${t('more')}</span></button></aside>${S.mm ? `<div class="mm">${ex.map((n) => `<button class="mmi ${S.page === n[0] ? 'on' : ''}" data-a="nav" data-p="${n[0]}">${ic(n[1])}<span>${lab(n)}</span></button>`).join('')}</div>` : ''}<main>${head()}<div class="mc">${S.loading ? skel() : pageHtml}${devFoot()}</div></main></div>`;
+  return { G, GL, ex, lab, btn };
+}
+
+/** Sidebar only; renderApp patches it in place when the page/sidebar state changes. */
+export function sidebarV() {
+  const { G, GL, ex, btn } = navParts();
+  return `<aside class="${S.sbMin ? 'min' : ''}"><div class="sb-top"><div class="logo">${S.sbMin ? logoImg('icon') : logoImg('h')}</div><button type="button" class="sb-tog" data-a="sbtog" title="${esc(S.sbMin ? t('expand') : t('collapse'))}" aria-label="${esc(S.sbMin ? t('expand') : t('collapse'))}">${ic(S.sbMin ? 'chevR' : 'chevL')}</button></div>${G.map((g, i) => `<div class="ngl">${GL[i]}</div>${g.map(btn).join('')}`).join('')}<div class="spc"></div><button type="button" class="nv out" data-a="out" title="${esc(t('logout'))}">${ic('out')}<span class="w">${t('logout')}</span></button><button class="nv more ${ex.some((n) => S.page === n[0]) ? 'on' : ''}" data-a="more">${ic('grid')}<span class="n">${t('more')}</span></button></aside>`;
+}
+
+/** Mobile "more" sheet; empty string when closed. */
+export function mobileNavV() {
+  if (!S.mm) return '';
+  const { ex, lab } = navParts();
+  return `<div class="mm">${ex.map((n) => `<button class="mmi ${S.page === n[0] ? 'on' : ''}" data-a="nav" data-p="${n[0]}">${ic(n[1])}<span>${lab(n)}</span></button>`).join('')}</div>`;
+}
+
+/** Inner HTML of the scrollable content region (.mc). */
+export const mcV = (pageHtml) => `${S.loading ? skel() : pageHtml}${devFoot()}`;
+
+export function shell(pageHtml) {
+  return `<div class="app ${S.sbMin ? 'sb-min' : ''}">${sidebarV()}${mobileNavV()}<main>${head()}<div class="mc">${mcV(pageHtml)}</div></main></div>`;
 }

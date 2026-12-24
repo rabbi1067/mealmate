@@ -43,12 +43,17 @@ export const ic = (n) =>
 
 export const av = (u, c = '', b) => {
   u = u || { n: '?' };
+  // Inline only an explicit/uploaded data URL (legacy pic or optimistic picker
+  // preview). Server photos carry just hasPhoto + photoVersion: tag the
+  // placeholder so hydratePhotos() fills it from the lazy cache/endpoint in
+  // the same render tick, keeping generated markup independent of photo load.
   const pic = safeImg(u.pic),
     s = pic ? ` style="background-image:url(&quot;${esc(pic)}&quot;)"` : '',
+    lazy = !pic && u.hp && u.id ? ` data-photo="${esc(u.id)}" data-pv="${esc(u.pv == null ? 0 : u.pv)}"` : '',
     tx = pic ? '' : esc((u.n || '?')[0]);
   return b
-    ? `<button class="av ${c}" data-a="um" title="${t('account')}"${s}>${tx}</button>`
-    : `<span class="av ${c}"${s}>${tx}</span>`;
+    ? `<button class="av ${c}" data-a="um" title="${t('account')}"${s}${lazy}>${tx}</button>`
+    : `<span class="av ${c}"${s}${lazy}>${tx}</span>`;
 };
 
 export const ico = (a, id, ti, s) =>

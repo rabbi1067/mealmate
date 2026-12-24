@@ -64,10 +64,14 @@ public class SettingsService {
      * super/manager may edit only with a reason (recorded in the activity log).
      */
     public String monthState(String month) {
+        return monthState(month, closeDay());
+    }
+    /** Same rule when the caller already loaded {@link #view()} (avoids a second settings query). */
+    public String monthState(String month, int closeDay) {
         YearMonth ym = Views.parseMonth(month);
         YearMonth cur = YearMonth.now(clock);
         if (!ym.isBefore(cur)) return "open";
-        if (ym.equals(cur.minusMonths(1)) && LocalDate.now(clock).getDayOfMonth() < closeDay()) return "grace";
+        if (ym.equals(cur.minusMonths(1)) && LocalDate.now(clock).getDayOfMonth() < closeDay) return "grace";
         return "closed";
     }
     public void assertMonthWritable(String month, String reason) {

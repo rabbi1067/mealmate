@@ -18,21 +18,26 @@ public class CalcService {
     private final SettingsService settings;
     public CalcService(Dao dao, SettingsService settings) { this.dao = dao; this.settings = settings; }
 
-    public List<AppUser> roster(List<AppUser> allUsers, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
+    public List<UserSummary> roster(List<UserSummary> allUsers, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
         Set<Long> hasData = new HashSet<>();
         meals.forEach(e -> hasData.add(e.userId));
         bazar.forEach(e -> hasData.add(e.userId));
         payments.forEach(e -> hasData.add(e.userId));
-        List<AppUser> out = new ArrayList<>();
-        for (AppUser u : allUsers) {
+        List<UserSummary> out = new ArrayList<>();
+        for (UserSummary u : allUsers) {
             if (Boolean.TRUE.equals(u.deleted) || "pending".equals(u.status)) continue;
             if (Boolean.TRUE.equals(u.mealSheetEnabled) || hasData.contains(u.id)) out.add(u);
         }
         return out;
     }
 
-    public List<AppUser> roster(String month, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
-        return roster(dao.all(AppUser.class), meals, bazar, payments);
+    /** Metadata-only user rows: the photo blob/password hash are never needed for maths. */
+    private List<UserSummary> allUserMeta() {
+        return dao.query(UserSummary.class, UserSummary.SELECT + " order by u.id");
+    }
+
+    public List<UserSummary> roster(String month, List<MealEntry> meals, List<BazarEntry> bazar, List<Payment> payments) {
+        return roster(allUserMeta(), meals, bazar, payments);
     }
 
     public Map<String, Object> settlement(String month) {
@@ -41,13 +46,13 @@ public class CalcService {
         List<BazarEntry> bazar = dao.query(BazarEntry.class, "select e from BazarEntry e where e.month=?1", month);
         List<BoroBazar> boro = dao.query(BoroBazar.class, "select e from BoroBazar e where e.month=?1", month);
         List<Payment> payments = dao.query(Payment.class, "select e from Payment e where e.month=?1", month);
-        return settlement(month, dao.all(AppUser.class), meals, bazar, boro, payments);
+        return settlement(month, allUserMeta(), meals, bazar, boro, payments);
     }
 
-    public Map<String, Object> settlement(String month, List<AppUser> allUsers, List<MealEntry> meals,
+    public Map<String, Object> settlement(String month, List<UserSummary> allUsers, List<MealEntry> meals,
                                           List<BazarEntry> bazar, List<BoroBazar> boro, List<Payment> payments) {
         Views.parseMonth(month);
-        List<AppUser> roster = roster(allUsers, meals, bazar, payments);
+        List<UserSummary> roster = roster(allUsers, meals, bazar, payments);
 
         double totalMeals = meals.stream().mapToDouble(e -> e.value).sum();
         double memberBazar = bazar.stream().mapToDouble(e -> e.amount).sum();
@@ -67,7 +72,7 @@ public class CalcService {
         double allocatedMeals = 0;
         long allocatedCents = 0;
         roster.sort(Comparator.comparing(u -> u.id));
-        for (AppUser u : roster) {
+        for (UserSummary u : roster) {
             double m = mealsByUser.getOrDefault(u.id, 0.0);
             double sp = bazarByUser.getOrDefault(u.id, 0.0);
             double paid = paidByUser.getOrDefault(u.id, 0.0);
@@ -91,16 +96,16 @@ public class CalcService {
     }
 
     public Map<String, Object> room(String month) {
-        return room(month, dao.all(AppUser.class));
+        return room(month, allUserMeta());
     }
 
     /** Same as {@link #room(String)} but reuses already-loaded users (bootstrap). */
-    public Map<String, Object> room(String month, List<AppUser> allUsers) {
+    public Map<String, Object> room(String month, List<UserSummary> allUsers) {
         Views.parseMonth(month);
         List<RoomBill> bills = dao.query(RoomBill.class,
                 "select e from RoomBill e where e.month=?1 order by e.id", month);
         List<RoomPayment> pays = dao.query(RoomPayment.class, "select e from RoomPayment e where e.month=?1", month);
-        List<AppUser> active = allUsers.stream()
+        List<UserSummary> active = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status) && Boolean.TRUE.equals(u.mealSheetEnabled))
                 .toList();
 
@@ -114,7 +119,7 @@ public class CalcService {
         // Every active meal-sheet user is in the room roster for every month,
         // even before joining a bill or making a room payment.
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (AppUser u : active) {
+        for (UserSummary u : active) {
             Map<String, Object> shares = new LinkedHashMap<>();
             double tot = 0;
             for (RoomBill b : bills) {
