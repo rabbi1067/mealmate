@@ -25,11 +25,21 @@ public class Dao {
 
     public long version() { return version.get(); }
 
+    /**
+     * Cached bootstrap/auth snapshots describe committed data. A write
+     * transaction therefore advances the version once, after it commits; a
+     * rolled-back transaction leaves every cache entry valid. The old
+     * per-statement + afterCommit bumps both churned caches during a write and
+     * invalidated the inline login bootstrap as soon as its own transaction
+     * committed.
+     */
     private void invalidateOnCommit() {
-        // Invalidate both for reads in this transaction and again after its writes become visible.
-        version.incrementAndGet();
-        if (TransactionSynchronizationManager.isSynchronizationActive()
-                && TransactionSynchronizationManager.getSynchronizations().stream().noneMatch(BootstrapInvalidation.class::isInstance)) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            version.incrementAndGet();
+            return;
+        }
+        if (TransactionSynchronizationManager.getSynchronizations().stream()
+                .noneMatch(BootstrapInvalidation.class::isInstance)) {
             TransactionSynchronizationManager.registerSynchronization(new BootstrapInvalidation());
         }
     }
@@ -41,6 +51,19 @@ public class Dao {
 
     public <T> T save(T entity) {
         invalidateOnCommit();
+        return store(entity);
+    }
+
+    /**
+     * Saves a bookkeeping row that never appears in a bootstrap payload
+     * (refresh tokens, password-reset codes). Token rotation must not throw
+     * away every cached dashboard snapshot.
+     */
+    public <T> T saveInternal(T entity) {
+        return store(entity);
+    }
+
+    private <T> T store(T entity) {
         Object id;
         try { id = entity.getClass().getField("id").get(entity); }
         catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
@@ -83,6 +106,15 @@ public class Dao {
 
     public int update(String jpql, Object... params) {
         invalidateOnCommit();
+        return executeUpdate(jpql, params);
+    }
+
+    /** Bookkeeping update counterpart of {@link #saveInternal(Object)}. */
+    public int updateInternal(String jpql, Object... params) {
+        return executeUpdate(jpql, params);
+    }
+
+    private int executeUpdate(String jpql, Object... params) {
         var q = em.createQuery(jpql);
         for (int i = 0; i < params.length; i++) q.setParameter(i + 1, params[i]);
         return q.executeUpdate();

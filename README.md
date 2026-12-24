@@ -272,6 +272,10 @@ Secrets live **only** in env vars (Render dashboard / local `.env`) — never in
    port blocks. The startup log prints the active transport
    (`Email transport: Resend HTTPS` or `Email transport: SMTP host:port`) and
    failures log a sanitized root cause without addresses or secrets.
+   Statement email checks SMTP reachability first: when outbound SMTP is
+   blocked, the send button shows an immediate 503 error telling the admin to
+   set `RESEND_API_KEY` + `MAIL_FROM`, instead of accepting the request and
+   failing later in the Activity Log.
 
 ## Email — keeping it out of spam
 

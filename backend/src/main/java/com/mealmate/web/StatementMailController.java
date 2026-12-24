@@ -51,6 +51,11 @@ public class StatementMailController extends Base {
         if (!mail.configured())
             throw new ApiException(503, "MAIL_NOT_CONFIGURED",
                     "Email is not configured on the server yet.");
+        // A host that blocks outbound SMTP (Render free) must fail immediately with
+        // an actionable message instead of accepting the request and failing later.
+        String blocker = mail.deliveryBlocker();
+        if (blocker != null)
+            throw new ApiException(503, "MAIL_TRANSPORT_UNREACHABLE", blocker);
         String month = monthOrCurrent(r.month());
         String statement = switch (r.kind()) {
             case "room" -> "Room bills statement";

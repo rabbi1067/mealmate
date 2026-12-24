@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
@@ -31,7 +32,7 @@ import java.util.List;
 @Service
 public class BazarDateService {
     static final String MARKER_PREFIX = "bazar_dates_explicit:";
-    private static final int LOOKBACK_MONTHS = 24;
+    public static final int LOOKBACK_MONTHS = 24;
 
     private final Dao dao;
     public BazarDateService(Dao dao) { this.dao = dao; }
@@ -41,18 +42,53 @@ public class BazarDateService {
         List<BazarDate> own = rows(month);
         if (!own.isEmpty()) return own;
 
-        String earliest = YearMonth.parse(month).minusMonths(LOOKBACK_MONTHS).toString();
-        List<String> markers = dao.queryLimit(String.class,
-                "select s.key from AppSetting s where s.key between ?1 and ?2 order by s.key desc",
-                1, MARKER_PREFIX + earliest, MARKER_PREFIX + month);
-        // A marked month may have entries or may have been explicitly emptied.
-        String cutoff = markers.isEmpty() ? earliest : markers.getFirst().substring(MARKER_PREFIX.length());
-        if (cutoff.equals(month)) return own;
+        List<BazarDate> range = sourceRange(month, false);
+        return effective(month, range, dao.all(AppSetting.class));
+    }
 
-        List<BazarDate> source = dao.query(BazarDate.class,
-                "select e from BazarDate e where e.month = (select max(src.month) from BazarDate src "
-                        + "where src.month >= ?1 and src.month < ?2) order by e.fromDay, e.id",
-                cutoff, month);
+    /** All duty rows in the carry-forward lookback window for parallel bootstrap loading. */
+    public List<BazarDate> lookbackRows(String month) {
+        return sourceRange(month, true);
+    }
+
+    private List<BazarDate> sourceRange(String month, boolean includeMonth) {
+        String earliest = YearMonth.parse(month).minusMonths(LOOKBACK_MONTHS).toString();
+        return dao.query(BazarDate.class,
+                "select e from BazarDate e where e.month >= ?1 and e.month " + (includeMonth ? "<= ?2" : "< ?2")
+                        + " order by e.month, e.fromDay, e.id",
+                earliest, month);
+    }
+
+    /**
+     * Pure carry-forward resolution over already-loaded rows. {@code rangeRows}
+     * may include the target month's own rows (bootstrap loads one range query);
+     * {@code settingsRows} supplies the explicit-month markers.
+     */
+    public List<BazarDate> effective(String month, List<BazarDate> rangeRows, List<AppSetting> settingsRows) {
+        List<BazarDate> own = new ArrayList<>();
+        for (BazarDate e : rangeRows) if (month.equals(e.month)) own.add(e);
+        if (!own.isEmpty()) return own;
+
+        String earliest = YearMonth.parse(month).minusMonths(LOOKBACK_MONTHS).toString();
+        String cutoff = earliest;
+        for (AppSetting s : settingsRows == null ? Collections.<AppSetting>emptyList() : settingsRows) {
+            if (s.key == null || !s.key.startsWith(MARKER_PREFIX)) continue;
+            String markerMonth = s.key.substring(MARKER_PREFIX.length());
+            if (markerMonth.compareTo(earliest) < 0 || markerMonth.compareTo(month) > 0) continue;
+            if (markerMonth.compareTo(cutoff) > 0) cutoff = markerMonth;
+        }
+        // A marked month may have entries or may have been explicitly emptied.
+        if (cutoff.equals(month)) return List.of();
+
+        String sourceMonth = null;
+        for (BazarDate e : rangeRows) {
+            if (e.month == null || e.month.compareTo(cutoff) < 0 || e.month.compareTo(month) >= 0) continue;
+            if (sourceMonth == null || e.month.compareTo(sourceMonth) > 0) sourceMonth = e.month;
+        }
+        if (sourceMonth == null) return List.of();
+        final String src = sourceMonth;
+        List<BazarDate> source = new ArrayList<>();
+        for (BazarDate e : rangeRows) if (src.equals(e.month)) source.add(e);
         return clampCopy(source, month);
     }
 

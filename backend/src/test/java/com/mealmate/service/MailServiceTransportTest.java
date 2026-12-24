@@ -12,6 +12,7 @@ import org.springframework.web.client.RestClient;
 
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,7 +40,8 @@ class MailServiceTransportTest {
 
     private static MailService service(ObjectProvider<JavaMailSender> provider, String host, String username,
                                        String password, HttpsMailTransport https) {
-        return new MailService(provider, mock(AuditService.class), host, 587, username, password, "", https);
+        return new MailService(provider, mock(AuditService.class), host, 587, username, password, "", https,
+                (h, p) -> true);
     }
 
     @Test
@@ -118,6 +120,49 @@ class MailServiceTransportTest {
         assertFalse(svc.configured());
         assertEquals("not configured", svc.transportName());
         assertFalse(svc.sendAccountApproved("Member", "member@test.local", ""));
+    }
+
+    @Test
+    void blockedSmtpPreflightFailsFastWithAnActionableHintAndCachesTheProbe() {
+        JavaMailSender smtp = smtpSender();
+        AtomicInteger probes = new AtomicInteger();
+        MailService svc = new MailService(provider(smtp), mock(AuditService.class),
+                "smtp.gmail.com", 587, "owner@gmail.com", "pw", "", null,
+                (host, port) -> {
+                    assertEquals("smtp.gmail.com", host);
+                    assertEquals(587, port);
+                    probes.incrementAndGet();
+                    return false;
+                });
+
+        String blocker = svc.deliveryBlocker();
+        assertNotNull(blocker);
+        assertTrue(blocker.contains("RESEND_API_KEY"), blocker);
+        assertTrue(blocker.contains("MAIL_FROM"), blocker);
+        assertNotNull(svc.deliveryBlocker());
+        assertEquals(1, probes.get(), "a blocked probe result is cached briefly");
+        assertFalse(svc.sendAccountApproved("Member", "member@test.local", ""));
+        verify(smtp, never()).send(any(MimeMessage.class));
+        assertEquals(1, probes.get(), "send reuses the cached preflight result");
+    }
+
+    @Test
+    void deliveryPreflightAllowsReachableSmtpAndSkipsTheProbeForResendHttps() {
+        JavaMailSender smtp = smtpSender();
+        AtomicInteger smtpProbes = new AtomicInteger();
+        MailService smtpSvc = new MailService(provider(smtp), mock(AuditService.class),
+                "smtp.gmail.com", 587, "owner@gmail.com", "pw", "", null,
+                (host, port) -> { smtpProbes.incrementAndGet(); return true; });
+        assertNull(smtpSvc.deliveryBlocker());
+        assertEquals(1, smtpProbes.get());
+
+        AtomicInteger httpsProbes = new AtomicInteger();
+        var https = new HttpsMailTransport(RestClient.builder(), "test-key", "billing@example.test");
+        MailService resendSvc = new MailService(provider(smtp), mock(AuditService.class),
+                "smtp.gmail.com", 587, "owner@gmail.com", "pw", "", https,
+                (host, port) -> { httpsProbes.incrementAndGet(); return false; });
+        assertNull(resendSvc.deliveryBlocker());
+        assertEquals(0, httpsProbes.get(), "Resend goes over HTTPS and needs no SMTP probe");
     }
 
     @Test

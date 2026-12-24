@@ -11,10 +11,15 @@ import com.mealmate.service.AuditService;
 import com.mealmate.service.MailService;
 import com.mealmate.service.Views;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.SecureRandom;
@@ -28,12 +33,14 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequestMapping("/api/auth")
 @Transactional
 public class AuthController extends Base {
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
     private final JwtService jwt;
     private final PasswordEncoder encoder;
     private final AuditService audit;
     private final MailService mail;
     private final AdminNotificationService adminNotify;
     private final MiscController misc;
+    private final TransactionTemplate txTemplate;
     private final SecureRandom random = new SecureRandom();
     /** Per-account failed reset-code attempts in a sliding 15-minute window. */
     private static final int MAX_RESET_ATTEMPTS = 10;
@@ -41,9 +48,11 @@ public class AuthController extends Base {
     private final Map<String, Deque<Long>> resetAttempts = new ConcurrentHashMap<>();
 
     public AuthController(Dao dao, JwtService jwt, PasswordEncoder encoder, AuditService audit,
-                          MailService mail, AdminNotificationService adminNotify, MiscController misc) {
+                          MailService mail, AdminNotificationService adminNotify, MiscController misc,
+                          PlatformTransactionManager txManager) {
         super(dao); this.jwt = jwt; this.encoder = encoder; this.audit = audit;
         this.mail = mail; this.adminNotify = adminNotify; this.misc = misc;
+        this.txTemplate = new TransactionTemplate(txManager);
     }
 
     private AppUser byEmail(String email) {
@@ -57,7 +66,7 @@ public class AuthController extends Base {
         rt.userId = u.id; rt.tokenHash = JwtService.sha256(refresh);
         rt.expiresAt = Instant.now().plusSeconds(jwt.refreshTtlSeconds());
         rt.revoked = false;
-        dao.save(rt);
+        dao.saveInternal(rt); // token bookkeeping is not part of any bootstrap snapshot
         return Views.map("accessToken", jwt.createAccessToken(u), "refreshToken", refresh,
                 "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", Views.user(u));
     }
@@ -82,21 +91,42 @@ public class AuthController extends Base {
                 "message", "Registered. You can sign in after the Super Admin approves you.");
     }
 
+    private record LoginSession(AppUser user, Map<String, Object> tokens) {}
+
+    /**
+     * Credentials + audit + refresh token commit in a short write transaction
+     * first. The optional inline bootstrap is read afterwards in its own
+     * transaction: it sees the committed login row, is cached under the
+     * post-commit data version (so it is not immediately stale), and a
+     * bootstrap hiccup can never fail an already-authenticated sign-in.
+     */
     @PostMapping("/login")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Map<String, Object> login(@Valid @RequestBody Dtos.LoginRequest r,
                                      @RequestParam(required = false) String bootstrap,
-                                     @RequestParam(required = false) String month) {
-        AppUser u = byEmail(r.email());
-        if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
-            throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
-        if ("pending".equals(u.status))
-            throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
-        if ("blocked".equals(u.status))
-            throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
-        audit.logAs(u, "Login", "security", u.email);
-        Map<String, Object> out = new java.util.LinkedHashMap<>(issueTokens(u));
+                                     @RequestParam(required = false) String month,
+                                     @RequestParam(defaultValue = "false") boolean dashboardOnly) {
+        LoginSession session = txTemplate.execute(status -> {
+            AppUser u = byEmail(r.email());
+            if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
+                throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+            if ("pending".equals(u.status))
+                throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
+            if ("blocked".equals(u.status))
+                throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
+            audit.logAs(u, "Login", "security", u.email);
+            return new LoginSession(u, issueTokens(u));
+        });
+        Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
         if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
-            out.put("bootstrap", misc.bootstrapFor(new AuthPrincipal(u.id, u.email, u.role, u.name), month));
+            AppUser u = session.user();
+            try {
+                out.put("bootstrap", misc.bootstrapFor(
+                        new AuthPrincipal(u.id, u.email, u.role, u.name), month, dashboardOnly));
+            } catch (RuntimeException e) {
+                // Tokens are already valid; the client falls back to GET /api/bootstrap.
+                log.warn("Inline login bootstrap failed; client will retry: {}", e.getClass().getSimpleName());
+            }
         }
         return out;
     }
@@ -111,7 +141,7 @@ public class AuthController extends Base {
         AppUser u = dao.find(AppUser.class, rt.userId);
         if (u == null || Boolean.TRUE.equals(u.deleted) || !"active".equals(u.status))
             throw ApiException.unauthorized("Account is not active.");
-        if (dao.update("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id) != 1)
+        if (dao.updateInternal("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id) != 1)
             throw ApiException.unauthorized("Refresh token is invalid or expired. Sign in again.");
         return issueTokens(u);
     }
@@ -122,7 +152,7 @@ public class AuthController extends Base {
             RefreshToken rt = dao.one(RefreshToken.class,
                     "select t from RefreshToken t where t.tokenHash=?1", JwtService.sha256(r.refreshToken()));
             if (rt != null) {
-                dao.update("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id);
+                dao.updateInternal("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id);
                 AppUser u = dao.find(AppUser.class, rt.userId);
                 if (u != null) audit.logAs(u, "Logout", "security", u.email);
             }
@@ -155,13 +185,13 @@ public class AuthController extends Base {
         if (u != null && !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status)) {
             String code = String.format("%06d", random.nextInt(1_000_000));
             // Only the newest code may ever work: invalidate all older ones.
-            dao.update("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
+            dao.updateInternal("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
             PasswordReset pr = new PasswordReset();
             pr.userId = u.id;
             pr.codeHash = JwtService.sha256(u.email + ":" + code);
             pr.expiresAt = Instant.now().plusSeconds(15 * 60);
             pr.used = false;
-            dao.save(pr);
+            dao.saveInternal(pr);
             final String mailName = u.name, mailEmail = u.email;
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -194,11 +224,11 @@ public class AuthController extends Base {
             recordResetFailure(attemptKey);
             throw ApiException.bad("Invalid or expired reset code.");
         }
-        if (dao.update("update PasswordReset p set p.used=true where p.id=?1 and p.used=false", pr.id) != 1) {
+        if (dao.updateInternal("update PasswordReset p set p.used=true where p.id=?1 and p.used=false", pr.id) != 1) {
             recordResetFailure(attemptKey);
             throw ApiException.bad("Invalid or expired reset code.");
         }
-        dao.update("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
+        dao.updateInternal("update PasswordReset p set p.used=true where p.userId=?1 and p.used=false", u.id);
         u.passwordHash = encoder.encode(r.newPassword());
         dao.save(u);
         revokeAll(u.id);
@@ -229,6 +259,6 @@ public class AuthController extends Base {
     }
 
     private void revokeAll(Long userId) {
-        dao.update("update RefreshToken t set t.revoked=true where t.userId=?1", userId);
+        dao.updateInternal("update RefreshToken t set t.revoked=true where t.userId=?1", userId);
     }
 }

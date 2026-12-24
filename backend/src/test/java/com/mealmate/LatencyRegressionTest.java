@@ -51,6 +51,41 @@ class LatencyRegressionTest extends TestSupport {
     }
 
     @Test
+    void inlineLoginBootstrapStaysCachedForTheNextRequestAndTokenRefresh() throws Exception {
+        String body = mvc.perform(post("/api/auth/login")
+                        .param("bootstrap", "1").param("month", "2026-11")
+                        .header("X-Forwarded-For", freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode login = json.readTree(body);
+        String access = login.get("accessToken").asText();
+        String refresh = login.get("refreshToken").asText();
+        String revision = login.get("bootstrap").get("revision").asText();
+
+        // The login transaction commits before the inline bootstrap is read, so
+        // its cache entry is still current on the very next request (the old
+        // per-statement/after-commit bumps invalidated it immediately).
+        mvc.perform(get("/api/bootstrap").param("month", "2026-11").param("revision", revision)
+                        .header("Authorization", bearer(access)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unchanged").value(true));
+
+        // Rotating refresh tokens is bookkeeping: it must not clear dashboards.
+        String refreshed = mvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String nextAccess = json.readTree(refreshed).get("accessToken").asText();
+        mvc.perform(get("/api/bootstrap").param("month", "2026-11").param("revision", revision)
+                        .header("Authorization", bearer(nextAccess)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unchanged").value(true));
+    }
+
+    @Test
     void profilePhotosAreLazyAndAccessControlled() throws Exception {
         String admin = token(ADMIN);
         String m1 = token(MEMBER1);

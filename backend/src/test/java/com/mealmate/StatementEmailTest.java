@@ -103,6 +103,24 @@ class StatementEmailTest extends TestSupport {
     }
 
     @Test
+    void unreachableSmtpTransportFailsFastInsteadOfPretendingToQueue() throws Exception {
+        when(mail.configured()).thenReturn(true);
+        when(mail.deliveryBlocker()).thenReturn(
+                "Outbound SMTP smtp.gmail.com:587 is unreachable from this server. "
+                        + "Set RESEND_API_KEY and MAIL_FROM to send email over HTTPS.");
+        long member1 = fixtureJdbc.queryForObject(
+                "select id from app_users where lower(email)=?", Long.class, MEMBER1);
+        mvc.perform(post("/api/statements/email")
+                        .header("Authorization", bearer(token(ADMIN)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("room", member1)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("MAIL_TRANSPORT_UNREACHABLE"));
+        verify(mail, never()).sendStatementAsync(any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any());
+    }
+
+    @Test
     void unconfiguredMailReturns503NotFakeSuccess() throws Exception {
         when(mail.configured()).thenReturn(false);
         long member1 = fixtureJdbc.queryForObject(

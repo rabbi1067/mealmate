@@ -105,6 +105,13 @@ public class CalcService {
         List<RoomBill> bills = dao.query(RoomBill.class,
                 "select e from RoomBill e where e.month=?1 order by e.id", month);
         List<RoomPayment> pays = dao.query(RoomPayment.class, "select e from RoomPayment e where e.month=?1", month);
+        return room(month, allUsers, bills, pays);
+    }
+
+    /** Room maths over preloaded rows so bootstrap can fetch them in parallel. */
+    public Map<String, Object> room(String month, List<UserSummary> allUsers,
+                                    List<RoomBill> bills, List<RoomPayment> pays) {
+        Views.parseMonth(month);
         List<UserSummary> active = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted) && "active".equals(u.status) && Boolean.TRUE.equals(u.mealSheetEnabled))
                 .toList();

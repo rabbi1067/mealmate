@@ -41,7 +41,11 @@ public class SettingsService {
         catch (Exception e) { return 1; }
     }
     public Map<String, Object> view() {
-        List<AppSetting> rows = dao.all(AppSetting.class);
+        return view(dao.all(AppSetting.class));
+    }
+
+    /** Same view when the caller already loaded all settings rows (bootstrap parallel load). */
+    public Map<String, Object> view(List<AppSetting> rows) {
         Map<String, String> vals = new HashMap<>();
         for (AppSetting s : rows) {
             if (s.key != null && s.value != null) vals.put(s.key, s.value);

@@ -47,10 +47,21 @@ public class MailService {
     private final String password;
     private final String logoUrl;
     private final HttpsMailTransport https;
+    private final PortProbe portProbe;
+    private static final int DEFAULT_SMTP_PORT = 587;
+    private static final int PROBE_TIMEOUT_MS = 1500;
+    private static final long PROBE_TTL_MS = 60_000L;
+    private volatile long probeCheckedAt;
+    private volatile boolean probeReachable;
+
+    /** TCP reachability check for the SMTP endpoint; replaceable in tests. */
+    @FunctionalInterface
+    interface PortProbe { boolean reachable(String host, int port); }
 
     public MailService(ObjectProvider<JavaMailSender> sender, AuditService audit,
                        String host, String username, String logoUrl) {
-        this(sender, audit, host, 0, username, null, logoUrl, null, false);
+        // Manual-wiring convenience (tests/custom wiring): never probe real sockets.
+        this(sender, audit, host, 0, username, null, logoUrl, null, (h, p) -> true, false);
     }
 
     @Autowired
@@ -66,6 +77,19 @@ public class MailService {
     private MailService(ObjectProvider<JavaMailSender> sender, AuditService audit, String host, int port,
                         String username, String password, String logoUrl, HttpsMailTransport https,
                         boolean springWired) {
+        this(sender, audit, host, port, username, password, logoUrl, https, null, springWired);
+    }
+
+    /** Test seam for the SMTP preflight without opening real sockets. */
+    MailService(ObjectProvider<JavaMailSender> sender, AuditService audit, String host, int port,
+                String username, String password, String logoUrl, HttpsMailTransport https,
+                PortProbe portProbe) {
+        this(sender, audit, host, port, username, password, logoUrl, https, portProbe, true);
+    }
+
+    private MailService(ObjectProvider<JavaMailSender> sender, AuditService audit, String host, int port,
+                        String username, String password, String logoUrl, HttpsMailTransport https,
+                        PortProbe portProbe, boolean springWired) {
         this.sender = sender; this.audit = audit;
         this.host = host == null ? "" : host.trim();
         this.port = port;
@@ -73,13 +97,65 @@ public class MailService {
         this.https = https;
         this.password = normalizePassword(this.host, password);
         this.logoUrl = logoUrl == null ? "" : logoUrl.trim();
+        this.portProbe = portProbe == null ? MailService::tcpReachable : portProbe;
     }
 
     @PostConstruct
     void logTransportChoice() {
         if (https != null && https.enabled() && !https.configured())
             log.warn("Resend mail is partially configured (set both RESEND_API_KEY and MAIL_FROM); using SMTP instead");
+        if (smtpConfigured() && !httpsConfigured() && onRender())
+            log.warn("SMTP is the selected transport on Render; free services block outbound SMTP ports 25/465/587. "
+                    + "Set RESEND_API_KEY and MAIL_FROM to use HTTPS email.");
         log.info("Email transport: {}", transportName());
+    }
+
+    /**
+     * Fail-fast preflight for endpoints that queue email. Returns null when the
+     * selected transport is ready to attempt delivery; otherwise an actionable
+     * operator-facing reason. Resend uses HTTPS (not blocked by hosts), while
+     * SMTP is TCP-probed briefly and the result is cached so a blocked port
+     * produces an immediate 503 instead of a "queued" promise that fails ten
+     * seconds later (Render free blocks outbound SMTP).
+     */
+    public String deliveryBlocker() {
+        if (httpsConfigured()) return null;
+        if (!smtpConfigured()) return "Email is not configured on the server yet.";
+        if (smtpReachable()) return null;
+        return "Outbound SMTP " + host + ":" + (port > 0 ? port : DEFAULT_SMTP_PORT)
+                + " is unreachable from this server"
+                + (onRender() ? " (SMTP ports are blocked on Render)" : "")
+                + ". Set RESEND_API_KEY and MAIL_FROM to send email over HTTPS.";
+    }
+
+    synchronized boolean smtpReachable() {
+        long now = System.currentTimeMillis();
+        if (probeCheckedAt > 0 && now - probeCheckedAt < PROBE_TTL_MS) return probeReachable;
+        boolean ok;
+        try {
+            ok = portProbe.reachable(host, port > 0 ? port : DEFAULT_SMTP_PORT);
+        } catch (RuntimeException e) {
+            ok = false;
+        }
+        probeReachable = ok;
+        probeCheckedAt = now;
+        return ok;
+    }
+
+    private static boolean tcpReachable(String host, int port) {
+        try (java.net.Socket socket = new java.net.Socket()) {
+            socket.connect(new java.net.InetSocketAddress(host, port), PROBE_TIMEOUT_MS);
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean onRender() {
+        String render = System.getenv("RENDER");
+        if ("true".equalsIgnoreCase(render)) return true;
+        String id = System.getenv("RENDER_SERVICE_ID");
+        return id != null && !id.isBlank();
     }
 
     /** Resend is used only when both API key and from-address are present. */
@@ -391,6 +467,12 @@ public class MailService {
     private boolean send(String to, String subject, String text, String html) {
         if (httpsConfigured()) return https.send(to, subject, text, html);
         if (!smtpConfigured()) { log.info("Mail not configured; email skipped"); return false; }
+        if (!smtpReachable()) {
+            // Blocked outbound SMTP (e.g. Render free): fail immediately with a
+            // clear reason instead of tying up an async worker for the 10s timeout.
+            log.error("Email not sent; {}", deliveryBlocker());
+            return false;
+        }
         try {
             MimeMessage msg = sender.getObject().createMimeMessage();
             msg.setHeader("X-Entity-Ref-ID", java.util.UUID.randomUUID().toString());

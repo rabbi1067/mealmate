@@ -22,8 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * blocked/deleted account loses access immediately and role/email/name
  * changes take effect without waiting for the access token to expire.
  * The live row is cached only for the current {@link Dao#version()}, which is
- * bumped by every write/commit, so this stays exact while avoiding a user
- * SELECT on every API request.
+ * bumped after every committing write transaction, so this stays exact while
+ * avoiding a user SELECT on every API request.
  */
 @Component
 public class JwtFilter extends OncePerRequestFilter {

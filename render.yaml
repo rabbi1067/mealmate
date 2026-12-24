@@ -89,6 +89,9 @@ services:
       # set BOTH RESEND_API_KEY (resend.com) and MAIL_FROM (a Resend-verified
       # sender, e.g. MealMate <statements@yourdomain>). When both are set they
       # take priority over SMTP; if only one is set SMTP is used.
+      # Render FREE services block outbound SMTP ports 25/465/587: on a free
+      # instance SMTP mail cannot be delivered, and statement email fails fast
+      # with a clear error until the two Resend values below are set.
       - key: RESEND_API_KEY
         sync: false
       - key: MAIL_FROM

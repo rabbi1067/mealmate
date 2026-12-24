@@ -120,6 +120,12 @@ async function _raw(path, opts, auth) {
       FORBIDDEN: bn ? 'এই কাজের অনুমতি আপনার নেই।' : 'You do not have permission for this.',
       UNAUTHORIZED: bn ? 'আবার সাইন ইন করুন।' : 'Sign in required.',
       NOT_FOUND: bn ? 'তথ্যটি পাওয়া যায়নি।' : 'Not found.',
+      MAIL_NOT_CONFIGURED: bn
+        ? 'সার্ভারে ইমেইল এখনো কনফিগার করা হয়নি।'
+        : 'Email is not configured on the server yet.',
+      MAIL_TRANSPORT_UNREACHABLE: bn
+        ? 'এই সার্ভার থেকে SMTP পোর্ট ব্লকড। Render-এ RESEND_API_KEY ও MAIL_FROM সেট করুন।'
+        : 'SMTP is blocked on this server. Set RESEND_API_KEY and MAIL_FROM for HTTPS email.',
     }[errCode];
     let _m =
       codeMsg ||

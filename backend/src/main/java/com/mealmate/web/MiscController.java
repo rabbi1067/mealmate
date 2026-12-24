@@ -5,6 +5,7 @@ import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.service.*;
 import jakarta.validation.Valid;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Health, notifications, activity logs, settings, bootstrap, settlement, dashboard. */
@@ -27,14 +29,15 @@ public class MiscController extends Base {
     private final CalcService calc;
     private final MealController meals;
     private final BazarDateService bazarDates;
+    private final ParallelReads reads;
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
     private final String bootInstance = UUID.randomUUID().toString();
     private volatile long bootCacheVer = -1;
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
-                          MealController meals, BazarDateService bazarDates) {
+                          MealController meals, BazarDateService bazarDates, ParallelReads reads) {
         super(dao); this.audit = audit; this.settings = settings; this.calc = calc;
-        this.meals = meals; this.bazarDates = bazarDates;
+        this.meals = meals; this.bazarDates = bazarDates; this.reads = reads;
     }
 
     @GetMapping("/health")
@@ -205,7 +208,7 @@ public class MiscController extends Base {
      *  notifications, activityLogs, settings:{emailReminders,budget,closeDay}, settlement}
      */
     @GetMapping("/bootstrap")
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month,
                                          @RequestParam(required = false) String revision,
                                          @RequestParam(defaultValue = "false") boolean dashboardOnly) {
@@ -216,12 +219,19 @@ public class MiscController extends Base {
         return bootstrapFor(actor, m, dashboardOnly);
     }
 
-    @Transactional(readOnly = true)
+    /*
+     * No transaction on the calling thread: every independent collection is
+     * read inside its own worker transaction, so a slow listener never holds
+     * a Hikari connection while waiting for the others. This prevents the
+     * parallel reads from starving the pool under concurrent logins.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Map<String, Object> bootstrapFor(AuthPrincipal me, String month) {
         return bootstrapFor(me, month, false);
     }
 
-    private Map<String, Object> bootstrapFor(AuthPrincipal me, String month, boolean dashboardOnly) {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Map<String, Object> bootstrapFor(AuthPrincipal me, String month, boolean dashboardOnly) {
         String m = monthOrCurrent(month);
         long ver = dao.version();
         if (bootCacheVer != ver) {
@@ -231,8 +241,46 @@ public class MiscController extends Base {
         String cacheKey = bootstrapRevision(me, m, ver, dashboardOnly);
         Map<String, Object> cached = bootCache.get(cacheKey);
         if (cached != null) return cached;
+
+        // Independent reads run in parallel on bounded pooled connections.
+        // Supabase is remote: sequential reads multiplied one RTT by every
+        // collection (~15 queries); waves keep the first paint fast.
+        CompletableFuture<List<UserSummary>> usersF = reads.submit(() ->
+                dao.query(UserSummary.class, UserSummary.SELECT + " order by u.id"));
+        CompletableFuture<List<MealEntry>> mealsF = reads.submit(() -> dao.query(MealEntry.class,
+                "select e from MealEntry e where e.month=?1 order by e.day, e.userId", m));
+        CompletableFuture<List<Payment>> paymentsF = reads.submit(() -> dao.query(Payment.class,
+                "select e from Payment e where e.month=?1 order by e.id", m));
+        CompletableFuture<List<BazarEntry>> bazarF = reads.submit(() -> dao.query(BazarEntry.class,
+                "select e from BazarEntry e where e.month=?1 order by e.day, e.id", m));
+        CompletableFuture<List<BoroBazar>> boroF = reads.submit(() -> dao.query(BoroBazar.class,
+                "select e from BoroBazar e where e.month=?1 order by e.day, e.id", m));
+        CompletableFuture<List<Notification>> notifsF = reads.submit(() -> dao.queryLimit(Notification.class,
+                "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id()));
+        CompletableFuture<List<AppSetting>> settingsF = reads.submit(() -> dao.all(AppSetting.class));
+        CompletableFuture<List<Map<String, Object>>> logsF = reads.submit(() ->
+                queryActivityLogs(me, null, null, null, null, dashboardOnly ? 5 : 200));
+        CompletableFuture<List<Object[]>> slipsF = null;
+        CompletableFuture<List<BazarDate>> bazarDatesF = null;
+        CompletableFuture<List<WifiNetwork>> wifiF = null;
+        CompletableFuture<List<RoomBill>> roomBillsF = null;
+        CompletableFuture<List<RoomPayment>> roomPaysF = null;
+        if (!dashboardOnly) {
+            slipsF = reads.submit(() -> dao.query(Object[].class,
+                    "select e.id, e.userId, e.month, e.day, e.title, e.amount, e.note, "
+                            + "(case when e.imageData is not null and e.imageData <> '' then true else false end), "
+                            + "e.createdAt, e.updatedAt "
+                            + "from Slip e where e.month=?1 order by e.id desc", m));
+            bazarDatesF = reads.submit(() -> bazarDates.lookbackRows(m));
+            wifiF = reads.submit(() -> dao.all(WifiNetwork.class));
+            roomBillsF = reads.submit(() -> dao.query(RoomBill.class,
+                    "select e from RoomBill e where e.month=?1 order by e.id", m));
+            roomPaysF = reads.submit(() -> dao.query(RoomPayment.class,
+                    "select e from RoomPayment e where e.month=?1", m));
+        }
+
         // Metadata-only projection: never load photo_data/password_hash for the roster.
-        List<UserSummary> allUsers = dao.query(UserSummary.class, UserSummary.SELECT + " order by u.id");
+        List<UserSummary> allUsers = ParallelReads.join(usersF);
         UserSummary current = allUsers.stream().filter(u -> me.id().equals(u.id)).findFirst()
                 .orElseGet(() -> {
                     UserSummary cu = dao.one(UserSummary.class, UserSummary.SELECT + " where u.id=?1", me.id());
@@ -242,22 +290,19 @@ public class MiscController extends Base {
         List<UserSummary> users = allUsers.stream()
                 .filter(u -> !Boolean.TRUE.equals(u.deleted))
                 .filter(u -> me.isAdmin() || "active".equals(u.status)).toList();
-        List<MealEntry> mealEntries = dao.query(MealEntry.class,
-                "select e from MealEntry e where e.month=?1 order by e.day, e.userId", m);
-        List<Payment> payments = dao.query(Payment.class,
-                "select e from Payment e where e.month=?1 order by e.id", m);
-        List<BazarEntry> bazarEntries = dao.query(BazarEntry.class,
-                "select e from BazarEntry e where e.month=?1 order by e.day, e.id", m);
-        List<BoroBazar> boroEntries = dao.query(BoroBazar.class,
-                "select e from BoroBazar e where e.month=?1 order by e.day, e.id", m);
+        List<MealEntry> mealEntries = ParallelReads.join(mealsF);
+        List<Payment> payments = ParallelReads.join(paymentsF);
+        List<BazarEntry> bazarEntries = ParallelReads.join(bazarF);
+        List<BoroBazar> boroEntries = ParallelReads.join(boroF);
         Map<String, Object> paid = new java.util.LinkedHashMap<>();
         payments.forEach(p -> paid.merge(String.valueOf(p.userId), p.amount, (a, b) -> (Double) a + (Double) b));
-        List<Notification> notifs = dao.queryLimit(Notification.class,
-                "select e from Notification e where e.userId=?1 order by e.id desc", 100, me.id());
-        // One settings read feeds both the settings view and the month-lock rule.
-        Map<String, Object> settingsView = settings.view();
+        List<Notification> notifs = ParallelReads.join(notifsF);
+        // One settings read feeds the settings view, month-lock rule and bazar markers.
+        List<AppSetting> settingRows = ParallelReads.join(settingsF);
+        Map<String, Object> settingsView = settings.view(settingRows);
         Object cd = settingsView.get("closeDay");
         String monthState = settings.monthState(m, cd instanceof Number n ? n.intValue() : 1);
+        List<Map<String, Object>> activityLogs = ParallelReads.join(logsF);
         Map<String, Object> out = Views.map(
                 "month", m, "revision", cacheKey, "dashboardOnly", dashboardOnly,
                 "monthState", monthState, "currentUser", Views.user(current),
@@ -267,22 +312,19 @@ public class MiscController extends Base {
                 "bazar", bazarEntries.stream().map(Views::bazar).toList(),
                 "boroBazar", boroEntries.stream().map(Views::boro).toList(),
                 "notifications", notifs.stream().map(Views::notification).toList(),
-                "activityLogs", queryActivityLogs(me, null, null, null, null, dashboardOnly ? 5 : 200),
+                "activityLogs", activityLogs,
                 "settings", settingsView,
                 "settlement", calc.settlement(m, allUsers, mealEntries, bazarEntries, boroEntries, payments));
         if (!dashboardOnly) {
-            out.put("slips", dao.query(Object[].class,
-                        "select e.id, e.userId, e.month, e.day, e.title, e.amount, e.note, "
-                                + "(case when e.imageData is not null and e.imageData <> '' then true else false end), "
-                                + "e.createdAt, e.updatedAt "
-                                + "from Slip e where e.month=?1 order by e.id desc", m).stream()
-                .map(r -> Views.map("id", r[0], "userId", r[1], "month", r[2], "day", r[3],
-                        "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7]),
-                        "createdAt", r[8], "updatedAt", r[9]))
-                .toList());
-            out.put("bazarDates", bazarDates.effective(m).stream().map(Views::bazarDate).toList());
-            out.put("wifi", dao.all(WifiNetwork.class).stream().map(Views::wifi).toList());
-            out.put("room", calc.room(m, allUsers));
+            out.put("slips", ParallelReads.join(slipsF).stream()
+                    .map(r -> Views.map("id", r[0], "userId", r[1], "month", r[2], "day", r[3],
+                            "title", r[4], "amount", r[5], "note", r[6], "hasImage", Boolean.TRUE.equals(r[7]),
+                            "createdAt", r[8], "updatedAt", r[9]))
+                    .toList());
+            out.put("bazarDates", bazarDates.effective(m, ParallelReads.join(bazarDatesF), settingRows)
+                    .stream().map(Views::bazarDate).toList());
+            out.put("wifi", ParallelReads.join(wifiF).stream().map(Views::wifi).toList());
+            out.put("room", calc.room(m, allUsers, ParallelReads.join(roomBillsF), ParallelReads.join(roomPaysF)));
         }
         if (bootCache.size() > 64) bootCache.clear();
         if (dao.version() == ver) bootCache.put(cacheKey, out);
