@@ -6,6 +6,8 @@ import org.springframework.http.MediaType;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -204,7 +206,7 @@ class LatencyRegressionTest extends TestSupport {
                         .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String secondRevision = json.readTree(secondName).get("bootstrap").get("revision").asText();
-        org.junit.jupiter.api.Assertions.assertNotEquals(firstRevision, secondRevision);
+        assertNotEquals(firstRevision, secondRevision);
     }
 
     @Test
