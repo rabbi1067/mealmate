@@ -208,6 +208,7 @@ test('inline login bootstrap paints the workspace without a second request', asy
     if (request.pathname === '/api/auth/login') {
       assert.equal(request.searchParams.get('bootstrap'), '1');
       assert.equal(request.searchParams.get('month'), CUR);
+      assert.equal(request.searchParams.get('dashboardOnly'), 'true');
       return Response.json({
         accessToken: 'test-access',
         refreshToken: 'test-refresh',
@@ -220,7 +221,7 @@ test('inline login bootstrap paints the workspace without a second request', asy
   try {
     await apiLogin('member@example.test', 'test-password');
     assert.equal(urls.length, 1, 'first paint must not wait for a separate bootstrap: ' + urls.join(','));
-    assert.match(urls[0], /^\/api\/auth\/login\?bootstrap=1&month=/);
+    assert.match(urls[0], /^\/api\/auth\/login\?bootstrap=1&month=[^&]+&dashboardOnly=true$/);
     assert.equal(hasSession(), true);
     assert.equal(hasBootstrap(CUR), true);
     assert.equal(S.restoring, false);

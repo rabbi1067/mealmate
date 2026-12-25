@@ -44,9 +44,12 @@ export async function apiLogin(e, p) {
   const session = sessionVersion();
   let credentials;
   try {
-    // Ask for the current month's bootstrap inline so the first signed-in
-    // paint needs one network round-trip instead of login + bootstrap.
-    const q = new URLSearchParams({ bootstrap: '1', month: CUR });
+    // Ask for the current month's dashboard-only bootstrap inline so the
+    // first signed-in paint needs one network round-trip instead of login +
+    // bootstrap and only waits for the light eight-read dashboard payload.
+    // Slips, bazar dates, WiFi and room data hydrate in the background (or on
+    // the first visit to those pages) exactly like the fallback path below.
+    const q = new URLSearchParams({ bootstrap: '1', month: CUR, dashboardOnly: 'true' });
     credentials = await loginWithRetry('/api/auth/login?' + q, { email: e, password: p }, session);
     if (!credentials?.accessToken || !credentials.refreshToken) throw new Error(t('signInUnavailable'));
   } catch (err) {

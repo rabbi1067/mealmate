@@ -54,14 +54,15 @@ public class DataSourceConfig {
      * a full RTT to almost every login step (lookup, token write, each
      * bootstrap wave), even though our own pool already keeps connections
      * alive every 30 s and recycles them every 15 min. Widen the bypass window
-     * to 25 s (< the keepalive heartbeat, which still detects dead sockets on
-     * its own schedule) so consecutive steps inside one request reuse warm
-     * connections without redundant validation round-trips.
+     * to 60 s: idle connections are still health-checked in the background by
+     * Hikari's 30 s keep-alive (dead sockets are evicted and replaced before a
+     * user borrows them), while a login that arrives after a quiet minute no
+     * longer pays a validation round-trip before its first query.
      */
     private static void widenAliveBypassWindow(Environment env) {
         String key = "com.zaxxer.hikari.aliveBypassWindowMs";
         if (System.getProperty(key) != null) return; // explicit override wins
-        long ms = 25_000L;
+        long ms = 60_000L;
         String configured = env.getProperty("DB_ALIVE_BYPASS_MS");
         if (configured != null && !configured.isBlank()) {
             try {
