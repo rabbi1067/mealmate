@@ -12,6 +12,8 @@ spring:
     host: ""
 mealmate:
   jwt-secret: test-only-secret-at-least-32-characters-long!!
+  warmup:
+    enabled: false
   rate-limit:
     login-per-minute: 5
     api-per-minute: 100000

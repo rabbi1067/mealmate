@@ -93,6 +93,10 @@ management:
     mail:
       enabled: false # mail is optional; SMTP must not fail Render health checks
 mealmate:
+  # Warm login/JWT/dashboard query paths once after startup in the background
+  # (keeps first sign-in after a deploy or Render spin-up from paying JIT).
+  warmup:
+    enabled: ${WARMUP_ENABLED:true}
   jwt-secret: ${JWT_SECRET:}
   jwt-access-minutes: ${JWT_ACCESS_MINUTES:15}
   jwt-refresh-days: ${JWT_REFRESH_DAYS:7}
