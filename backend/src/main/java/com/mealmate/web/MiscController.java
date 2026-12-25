@@ -37,6 +37,8 @@ public class MiscController extends Base {
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
     private final String bootInstance = UUID.randomUUID().toString();
     private volatile long bootCacheVer = -1;
+    @org.springframework.beans.factory.annotation.Value("${mealmate.warmup.enabled:true}")
+    private boolean warmupEnabled;
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
                           MealController meals, BazarDateService bazarDates, ParallelReads reads,
@@ -75,8 +77,8 @@ public class MiscController extends Base {
         double dbMs = Math.round((System.nanoTime() - t0) / 100_000.0) / 10.0;
         Map<String, Object> body = Views.map("ok", true, "status", "UP", "time", Instant.now(clock),
                 "dbOk", dbOk, "dbMs", dbMs,
-                "warmup", com.mealmate.config.StartupWarmup.status(),
-                "warmupMs", com.mealmate.config.StartupWarmup.totalMs());
+                "warmup", warmupEnabled ? com.mealmate.config.StartupWarmup.status() : "disabled",
+                "warmupMs", warmupEnabled ? com.mealmate.config.StartupWarmup.totalMs() : -1);
         if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
             var mx = h.getHikariPoolMXBean();
             body.put("poolActive", mx.getActiveConnections());

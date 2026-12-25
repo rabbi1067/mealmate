@@ -46,7 +46,7 @@ public class StartupWarmup {
     private static final String WARM_PHRASE = "mealmate-warmup-not-a-password";
 
     /** Non-sensitive status exposed on /api/ping so deploys can be verified. */
-    private static volatile String status = "disabled";
+    private static volatile String status = "pending";
     private static volatile long totalMs = -1;
 
     private final Dao dao;
