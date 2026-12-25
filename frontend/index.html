@@ -7,8 +7,6 @@
     <title>MealMate</title>
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
     <link rel="icon" type="image/png" href="assets/mealmate-logo.png" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
     <link rel="preconnect" href="https://mealmate-lftz.onrender.com" crossorigin />
@@ -73,12 +71,11 @@
     <link rel="modulepreload" href="js/pages/wifi.js" />
     <link rel="modulepreload" href="js/state/store.js" />
     <link rel="preload" as="image" href="assets/mealmate-logo-stacked.svg" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Self-hosted fonts: no render-blocking third-party stylesheet. -->
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/inter-latin-var.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="assets/fonts/playfair-display-latin-var.woff2" crossorigin />
     <!-- Cascade order matters: later layers override earlier ones. -->
-    <link rel="stylesheet" href="css/01-tokens.css?v=32" />
+    <link rel="stylesheet" href="css/01-tokens.css?v=34" />
     <link rel="stylesheet" href="css/02-base.css?v=32" />
     <link rel="stylesheet" href="css/03-layout.css?v=32" />
     <link rel="stylesheet" href="css/04-components.css?v=32" />
