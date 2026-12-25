@@ -111,11 +111,14 @@ public class AuthController extends Base {
     private record LoginSession(LoginAccount user, Map<String, Object> tokens) {}
 
     /**
-     * Credentials + audit + refresh token commit in a short write transaction
-     * first. The optional inline bootstrap is read afterwards in its own
-     * transaction: it sees the committed login row, is cached under the
-     * post-commit data version (so it is not immediately stale), and a
-     * bootstrap hiccup can never fail an already-authenticated sign-in.
+     * The metadata-only account lookup runs in its own read transaction, then
+     * BCrypt verification runs with no transaction open so a slow hash on the
+     * free CPU never pins a Hikari connection. Audit + refresh token commit in
+     * a short write transaction afterwards. The optional inline bootstrap is
+     * read last in its own transaction: it sees the committed login row, is
+     * cached under the post-commit data version (so it is not immediately
+     * stale), and a bootstrap hiccup can never fail an already-authenticated
+     * sign-in.
      */
     @PostMapping("/login")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -123,23 +126,23 @@ public class AuthController extends Base {
                                      @RequestParam(required = false) String bootstrap,
                                      @RequestParam(required = false) String month,
                                      @RequestParam(defaultValue = "false") boolean dashboardOnly) {
+        LoginAccount u = txTemplate.execute(status -> loginAccountByEmail(r.email()));
+        if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
+            throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+        if ("pending".equals(u.status))
+            throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
+        if ("blocked".equals(u.status))
+            throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
         LoginSession session = txTemplate.execute(status -> {
-            LoginAccount u = loginAccountByEmail(r.email());
-            if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
-                throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
-            if ("pending".equals(u.status))
-                throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
-            if ("blocked".equals(u.status))
-                throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
             audit.logAs(u, "Login", "security", u.email);
             return new LoginSession(u, issueTokens(u));
         });
         Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
         if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
-            LoginAccount u = session.user();
+            LoginAccount account = session.user();
             try {
                 out.put("bootstrap", misc.bootstrapFor(
-                        new AuthPrincipal(u.id, u.email, u.role, u.name), month, dashboardOnly));
+                        new AuthPrincipal(account.id, account.email, account.role, account.name), month, dashboardOnly));
             } catch (RuntimeException e) {
                 // Tokens are already valid; the client falls back to GET /api/bootstrap.
                 log.warn("Inline login bootstrap failed; client will retry: {}", e.getClass().getSimpleName());
