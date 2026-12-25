@@ -1,5 +1,6 @@
 package com.mealmate.web;
 
+import com.mealmate.domain.ActivityLog;
 import com.mealmate.domain.AppUser;
 import com.mealmate.domain.PasswordReset;
 import com.mealmate.domain.RefreshToken;
@@ -9,6 +10,7 @@ import com.mealmate.security.JwtService;
 import com.mealmate.service.AdminNotificationService;
 import com.mealmate.service.AuditService;
 import com.mealmate.service.LoginAccount;
+import com.mealmate.service.LoginSessionWriter;
 import com.mealmate.service.MailService;
 import com.mealmate.service.Views;
 import jakarta.servlet.http.HttpServletResponse;
@@ -42,6 +44,7 @@ public class AuthController extends Base {
     private final MailService mail;
     private final AdminNotificationService adminNotify;
     private final MiscController misc;
+    private final LoginSessionWriter sessionWriter;
     private final TransactionTemplate txTemplate;
     private final SecureRandom random = new SecureRandom();
     /** Per-account failed reset-code attempts in a sliding 15-minute window. */
@@ -51,9 +54,10 @@ public class AuthController extends Base {
 
     public AuthController(Dao dao, JwtService jwt, PasswordEncoder encoder, AuditService audit,
                           MailService mail, AdminNotificationService adminNotify, MiscController misc,
-                          PlatformTransactionManager txManager) {
+                          LoginSessionWriter sessionWriter, PlatformTransactionManager txManager) {
         super(dao); this.jwt = jwt; this.encoder = encoder; this.audit = audit;
         this.mail = mail; this.adminNotify = adminNotify; this.misc = misc;
+        this.sessionWriter = sessionWriter;
         this.txTemplate = new TransactionTemplate(txManager);
     }
 
@@ -68,6 +72,21 @@ public class AuthController extends Base {
                 email == null ? "" : email.trim().toLowerCase());
     }
 
+    private record IssuedTokens(RefreshToken refreshEntity, Map<String, Object> response) {}
+
+    private IssuedTokens createTokens(Long id, String email, String role, String name,
+                                      Map<String, Object> userView) {
+        String refresh = jwt.newOpaqueToken();
+        RefreshToken rt = new RefreshToken();
+        rt.userId = id; rt.tokenHash = JwtService.sha256(refresh);
+        rt.expiresAt = Instant.now().plusSeconds(jwt.refreshTtlSeconds());
+        rt.revoked = false;
+        Map<String, Object> body = Views.map("accessToken",
+                jwt.createAccessToken(new AuthPrincipal(id, email, role, name)), "refreshToken", refresh,
+                "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", userView);
+        return new IssuedTokens(rt, body);
+    }
+
     private Map<String, Object> issueTokens(LoginAccount u) {
         return issueTokens(u.id, u.email, u.role, u.name, Views.user(u));
     }
@@ -78,15 +97,9 @@ public class AuthController extends Base {
 
     private Map<String, Object> issueTokens(Long id, String email, String role, String name,
                                             Map<String, Object> userView) {
-        String refresh = jwt.newOpaqueToken();
-        RefreshToken rt = new RefreshToken();
-        rt.userId = id; rt.tokenHash = JwtService.sha256(refresh);
-        rt.expiresAt = Instant.now().plusSeconds(jwt.refreshTtlSeconds());
-        rt.revoked = false;
-        dao.saveInternal(rt); // token bookkeeping is not part of any bootstrap snapshot
-        return Views.map("accessToken",
-                jwt.createAccessToken(new AuthPrincipal(id, email, role, name)), "refreshToken", refresh,
-                "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", userView);
+        IssuedTokens tokens = createTokens(id, email, role, name, userView);
+        dao.saveInternal(tokens.refreshEntity()); // token bookkeeping is not part of any bootstrap snapshot
+        return tokens.response();
     }
 
     /** Registration creates a PENDING member; a Super Admin must approve before sign-in. */
@@ -109,16 +122,15 @@ public class AuthController extends Base {
                 "message", "Registered. You can sign in after the Super Admin approves you.");
     }
 
-    private record LoginSession(LoginAccount user, Map<String, Object> tokens) {}
-
     /**
      * The metadata-only account lookup is a single auto-commit SELECT (one
      * round-trip, no BEGIN/COMMIT), then BCrypt verification runs with no
      * transaction or connection held so a slow hash on the free CPU never pins
-     * a Hikari connection. Audit + refresh token commit in a short write
-     * transaction afterwards. The optional inline bootstrap runs without a
-     * caller transaction so each collection is one auto-commit read on a
-     * worker connection: it sees the committed login row, is cached under the
+     * a Hikari connection. Audit + refresh token are then written together:
+     * on PostgreSQL one atomic statement (one round-trip; JPA transaction
+     * fallback elsewhere). The optional inline bootstrap runs without a caller
+     * transaction so each collection is one auto-commit read on a worker
+     * connection: it sees the committed login row, is cached under the
      * post-commit data version (so it is not immediately stale), and a
      * bootstrap hiccup can never fail an already-authenticated sign-in.
      */
@@ -145,18 +157,25 @@ public class AuthController extends Base {
                 throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
             if ("blocked".equals(u.status))
                 throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
-            LoginSession session = txTemplate.execute(status -> {
-                audit.logAs(u, "Login", "security", u.email);
-                return new LoginSession(u, issueTokens(u));
-            });
+            IssuedTokens tokens = createTokens(u.id, u.email, u.role, u.name, Views.user(u));
+            ActivityLog auditRow = audit.buildLogAs(u, "Login", "security", u.email);
+            if (sessionWriter.tryWrite(auditRow, tokens.refreshEntity())) {
+                // Native write committed outside JPA; invalidate bootstrap caches once.
+                dao.bumpVersion();
+            } else {
+                txTemplate.execute(status -> {
+                    dao.save(auditRow);
+                    dao.saveInternal(tokens.refreshEntity());
+                    return null;
+                });
+            }
             sessionDone = System.nanoTime();
             bootstrapDone = sessionDone;
-            Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
+            Map<String, Object> out = new java.util.LinkedHashMap<>(tokens.response());
             if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
-                LoginAccount account = session.user();
                 try {
                     out.put("bootstrap", misc.bootstrapFor(
-                            new AuthPrincipal(account.id, account.email, account.role, account.name), month, dashboardOnly));
+                            new AuthPrincipal(u.id, u.email, u.role, u.name), month, dashboardOnly));
                 } catch (RuntimeException e) {
                     // Tokens are already valid; the client falls back to GET /api/bootstrap.
                     log.warn("Inline login bootstrap failed; client will retry: {}", e.getClass().getSimpleName());

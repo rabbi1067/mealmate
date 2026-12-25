@@ -174,6 +174,40 @@ class LatencyRegressionTest extends TestSupport {
     }
 
     @Test
+    void loginWritesAuditAndRefreshTokenRowsAndBumpsRevision() throws Exception {
+        Long memberId = fixtureJdbc.queryForObject(
+                "select id from app_users where lower(email)=?", Long.class, MEMBER1);
+        int auditBefore = fixtureJdbc.queryForObject(
+                "select count(*) from activity_logs where actor_id=? and action='Login'", Integer.class, memberId);
+        int tokensBefore = fixtureJdbc.queryForObject(
+                "select count(*) from refresh_tokens where user_id=?", Integer.class, memberId);
+
+        String firstName = mvc.perform(post("/api/auth/login")
+                        .param("bootstrap", "1").param("month", "2026-11")
+                        .header("X-Forwarded-For", freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String firstRevision = json.readTree(firstName).get("bootstrap").get("revision").asText();
+
+        assertEquals(auditBefore + 1, fixtureJdbc.queryForObject(
+                "select count(*) from activity_logs where actor_id=? and action='Login'", Integer.class, memberId));
+        assertEquals(tokensBefore + 1, fixtureJdbc.queryForObject(
+                "select count(*) from refresh_tokens where user_id=?", Integer.class, memberId));
+
+        // The second login's audit row must be committed before the inline
+        // bootstrap and the cache version bumped so caches never mix versions.
+        String secondName = mvc.perform(post("/api/auth/login")
+                        .param("bootstrap", "1").param("month", "2026-11")
+                        .header("X-Forwarded-For", freshIp())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String secondRevision = json.readTree(secondName).get("bootstrap").get("revision").asText();
+        org.junit.jupiter.api.Assertions.assertNotEquals(firstRevision, secondRevision);
+    }
+
+    @Test
     void pingTouchesDatabaseAndStaysUp() throws Exception {
         mvc.perform(get("/api/ping"))
                 .andExpect(status().isOk())
@@ -181,6 +215,8 @@ class LatencyRegressionTest extends TestSupport {
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.dbOk").value(true))
                 .andExpect(jsonPath("$.dbMs").isNumber())
+                .andExpect(jsonPath("$.warmup").isString())
+                .andExpect(jsonPath("$.warmupMs").isNumber())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().string("Server-Timing", containsString("db;dur=")));
     }

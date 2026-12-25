@@ -74,7 +74,9 @@ public class MiscController extends Base {
         }
         double dbMs = Math.round((System.nanoTime() - t0) / 100_000.0) / 10.0;
         Map<String, Object> body = Views.map("ok", true, "status", "UP", "time", Instant.now(clock),
-                "dbOk", dbOk, "dbMs", dbMs);
+                "dbOk", dbOk, "dbMs", dbMs,
+                "warmup", com.mealmate.config.StartupWarmup.status(),
+                "warmupMs", com.mealmate.config.StartupWarmup.totalMs());
         if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
             var mx = h.getHikariPoolMXBean();
             body.put("poolActive", mx.getActiveConnections());

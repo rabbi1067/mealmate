@@ -73,17 +73,30 @@ public class AuditService {
 
     private void logAs(Long actorId, String actorName, String actorRole,
                        String action, String module, String target) {
+        dao.save(buildLogAs(actorId, actorName, actorRole, action, module, target));
+    }
+
+    /**
+     * Builds an auth audit row without persisting it, so the login path can
+     * write audit + refresh token together in one database round-trip.
+     */
+    public ActivityLog buildLogAs(LoginAccount u, String action, String module, String target) {
+        return buildLogAs(u.id, u.name, u.role, action, module, target);
+    }
+
+    private ActivityLog buildLogAs(Long actorId, String actorName, String actorRole,
+                                   String action, String module, String target) {
         ActivityLog e = new ActivityLog();
         e.actorId = actorId; e.actorName = trunc(actorName, 80); e.actorRole = trunc(actorRole, 20);
         e.action = trunc(action, 120); e.module = trunc(module, 30); e.target = trunc(target, 300);
-        e.beforeText = "—"; e.afterText = "—";
+        e.beforeText = "-"; e.afterText = "-";
         e.month = Views.currentMonth(clock);
         HttpServletRequest req = currentRequest();
         if (req != null) {
             e.ip = trunc(RateLimitFilter.clientIp(req), 64);
             e.device = trunc(req.getHeader("User-Agent"), 300);
         }
-        dao.save(e);
+        return e;
     }
 
     /** For async work (e.g. approval email) where no request/principal exists. */

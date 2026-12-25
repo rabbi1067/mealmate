@@ -26,6 +26,13 @@ public class Dao {
     public long version() { return version.get(); }
 
     /**
+     * Advances the snapshot version for a write that already committed outside
+     * this Dao's JPA bookkeeping (e.g. the single-statement login session write).
+     * Normal writes go through {@link #save} and bump once after commit.
+     */
+    public void bumpVersion() { version.incrementAndGet(); }
+
+    /**
      * Cached bootstrap/auth snapshots describe committed data. A write
      * transaction therefore advances the version once, after it commits; a
      * rolled-back transaction leaves every cache entry valid. The old
