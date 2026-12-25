@@ -29,6 +29,8 @@ class LatencyRegressionTest extends TestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Server-Timing", containsString("bootstrap;dur=")))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.user.pic").doesNotExist())
                 .andExpect(jsonPath("$.user.hasPhoto").isBoolean())
@@ -176,6 +178,10 @@ class LatencyRegressionTest extends TestSupport {
         mvc.perform(get("/api/ping"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true))
-                .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.dbOk").value(true))
+                .andExpect(jsonPath("$.dbMs").isNumber())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Server-Timing", containsString("db;dur=")));
     }
 }

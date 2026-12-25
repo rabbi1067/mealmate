@@ -11,6 +11,7 @@ import com.mealmate.service.AuditService;
 import com.mealmate.service.LoginAccount;
 import com.mealmate.service.MailService;
 import com.mealmate.service.Views;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,44 +112,78 @@ public class AuthController extends Base {
     private record LoginSession(LoginAccount user, Map<String, Object> tokens) {}
 
     /**
-     * The metadata-only account lookup runs in its own read transaction, then
-     * BCrypt verification runs with no transaction open so a slow hash on the
-     * free CPU never pins a Hikari connection. Audit + refresh token commit in
-     * a short write transaction afterwards. The optional inline bootstrap is
-     * read last in its own transaction: it sees the committed login row, is
-     * cached under the post-commit data version (so it is not immediately
-     * stale), and a bootstrap hiccup can never fail an already-authenticated
-     * sign-in.
+     * The metadata-only account lookup is a single auto-commit SELECT (one
+     * round-trip, no BEGIN/COMMIT), then BCrypt verification runs with no
+     * transaction or connection held so a slow hash on the free CPU never pins
+     * a Hikari connection. Audit + refresh token commit in a short write
+     * transaction afterwards. The optional inline bootstrap runs without a
+     * caller transaction so each collection is one auto-commit read on a
+     * worker connection: it sees the committed login row, is cached under the
+     * post-commit data version (so it is not immediately stale), and a
+     * bootstrap hiccup can never fail an already-authenticated sign-in.
      */
     @PostMapping("/login")
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Map<String, Object> login(@Valid @RequestBody Dtos.LoginRequest r,
                                      @RequestParam(required = false) String bootstrap,
                                      @RequestParam(required = false) String month,
-                                     @RequestParam(defaultValue = "false") boolean dashboardOnly) {
-        LoginAccount u = txTemplate.execute(status -> loginAccountByEmail(r.email()));
-        if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
-            throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
-        if ("pending".equals(u.status))
-            throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
-        if ("blocked".equals(u.status))
-            throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
-        LoginSession session = txTemplate.execute(status -> {
-            audit.logAs(u, "Login", "security", u.email);
-            return new LoginSession(u, issueTokens(u));
-        });
-        Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
-        if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
-            LoginAccount account = session.user();
-            try {
-                out.put("bootstrap", misc.bootstrapFor(
-                        new AuthPrincipal(account.id, account.email, account.role, account.name), month, dashboardOnly));
-            } catch (RuntimeException e) {
-                // Tokens are already valid; the client falls back to GET /api/bootstrap.
-                log.warn("Inline login bootstrap failed; client will retry: {}", e.getClass().getSimpleName());
+                                     @RequestParam(defaultValue = "false") boolean dashboardOnly,
+                                     HttpServletResponse response) {
+        long t0 = System.nanoTime();
+        long lookupDone = 0, bcryptDone = 0, sessionDone = 0, bootstrapDone = 0;
+        try {
+            // No transaction for the lookup: one auto-commit SELECT is a single
+            // network round-trip instead of BEGIN + SELECT + COMMIT.
+            LoginAccount u = loginAccountByEmail(r.email());
+            lookupDone = System.nanoTime();
+            boolean valid = u != null && !Boolean.TRUE.equals(u.deleted)
+                    && encoder.matches(r.password(), u.passwordHash);
+            bcryptDone = System.nanoTime();
+            if (!valid)
+                throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+            if ("pending".equals(u.status))
+                throw new ApiException(403, "ACCOUNT_PENDING", "Your account is waiting for Super Admin approval.");
+            if ("blocked".equals(u.status))
+                throw new ApiException(403, "ACCOUNT_BLOCKED", "Your account is blocked. Contact the admin.");
+            LoginSession session = txTemplate.execute(status -> {
+                audit.logAs(u, "Login", "security", u.email);
+                return new LoginSession(u, issueTokens(u));
+            });
+            sessionDone = System.nanoTime();
+            bootstrapDone = sessionDone;
+            Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
+            if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
+                LoginAccount account = session.user();
+                try {
+                    out.put("bootstrap", misc.bootstrapFor(
+                            new AuthPrincipal(account.id, account.email, account.role, account.name), month, dashboardOnly));
+                } catch (RuntimeException e) {
+                    // Tokens are already valid; the client falls back to GET /api/bootstrap.
+                    log.warn("Inline login bootstrap failed; client will retry: {}", e.getClass().getSimpleName());
+                }
+                bootstrapDone = System.nanoTime();
             }
+            return out;
+        } finally {
+            // Non-sensitive phase timings for production diagnosis (curl/DevTools).
+            // A phase that threw contributes its elapsed time to the preceding step.
+            long end = System.nanoTime();
+            long bootstrapEnd = bootstrapDone > 0 ? bootstrapDone : end;
+            long sessionEnd = sessionDone > 0 ? sessionDone : bootstrapEnd;
+            long bcryptEnd = bcryptDone > 0 ? bcryptDone : sessionEnd;
+            long lookupEnd = lookupDone > 0 ? lookupDone : bcryptEnd;
+            response.setHeader("Server-Timing", String.join(", ",
+                    timing("lookup", t0, lookupEnd),
+                    timing("bcrypt", lookupEnd, bcryptEnd),
+                    timing("session", bcryptEnd, sessionEnd),
+                    timing("bootstrap", sessionEnd, bootstrapEnd),
+                    timing("total", t0, end)));
         }
-        return out;
+    }
+
+    private static String timing(String name, long from, long to) {
+        double ms = to > from ? Math.round((to - from) / 100_000.0) / 10.0 : 0.0;
+        return name + ";dur=" + ms;
     }
 
     /** Refresh-token rotation: the presented token is revoked and a fresh pair issued. */

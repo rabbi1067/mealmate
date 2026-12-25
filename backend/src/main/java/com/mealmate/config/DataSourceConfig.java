@@ -47,6 +47,32 @@ public class DataSourceConfig {
     /** Parsed DATABASE_URL: JDBC URL (no credentials inside) + credentials. */
     public record ParsedDatabaseUrl(String jdbcUrl, String username, String password, String host, int port) {}
 
+    /**
+     * HikariCP validates a pooled connection with a network round-trip
+     * (`Connection.isValid`) whenever it has been idle longer than its
+     * 500 ms default bypass window. Against a remote Supabase pooler that adds
+     * a full RTT to almost every login step (lookup, token write, each
+     * bootstrap wave), even though our own pool already keeps connections
+     * alive every 30 s and recycles them every 15 min. Widen the bypass window
+     * to 25 s (< the keepalive heartbeat, which still detects dead sockets on
+     * its own schedule) so consecutive steps inside one request reuse warm
+     * connections without redundant validation round-trips.
+     */
+    private static void widenAliveBypassWindow(Environment env) {
+        String key = "com.zaxxer.hikari.aliveBypassWindowMs";
+        if (System.getProperty(key) != null) return; // explicit override wins
+        long ms = 25_000L;
+        String configured = env.getProperty("DB_ALIVE_BYPASS_MS");
+        if (configured != null && !configured.isBlank()) {
+            try {
+                long parsed = Long.parseLong(configured.trim());
+                if (parsed >= 0) ms = parsed;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        System.setProperty(key, Long.toString(ms));
+    }
+
     @Bean
     public DataSource dataSource(Environment env,
                                  @Value("${spring.datasource.url}") String url,
@@ -54,6 +80,7 @@ public class DataSourceConfig {
                                  @Value("${spring.datasource.password:}") String password,
                                  @Value("${spring.datasource.hikari.maximum-pool-size:5}") int poolSize,
                                  @Value("${spring.datasource.hikari.minimum-idle:8}") int minIdle) {
+        widenAliveBypassWindow(env);
         String databaseUrl = env.getProperty("DATABASE_URL");
         boolean localProfile = Arrays.stream(env.getActiveProfiles())
                 .anyMatch(p -> p.equals("dev") || p.equals("test"));

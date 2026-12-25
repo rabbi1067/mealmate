@@ -4,11 +4,14 @@ import com.mealmate.domain.*;
 import com.mealmate.repo.Dao;
 import com.mealmate.security.AuthPrincipal;
 import com.mealmate.service.*;
+import com.zaxxer.hikari.HikariDataSource;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,14 +33,17 @@ public class MiscController extends Base {
     private final MealController meals;
     private final BazarDateService bazarDates;
     private final ParallelReads reads;
+    private final DataSource dataSource;
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
     private final String bootInstance = UUID.randomUUID().toString();
     private volatile long bootCacheVer = -1;
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
-                          MealController meals, BazarDateService bazarDates, ParallelReads reads) {
+                          MealController meals, BazarDateService bazarDates, ParallelReads reads,
+                          DataSource dataSource) {
         super(dao); this.audit = audit; this.settings = settings; this.calc = calc;
         this.meals = meals; this.bazarDates = bazarDates; this.reads = reads;
+        this.dataSource = dataSource;
     }
 
     @GetMapping("/health")
@@ -46,19 +52,40 @@ public class MiscController extends Base {
                 "month", Views.currentMonth(clock));
     }
 
-    /** Lightweight UptimeRobot keep-alive endpoint (supports GET & HEAD, never cached). */
+    /**
+     * Lightweight UptimeRobot keep-alive endpoint (supports GET & HEAD, never cached).
+     * Also acts as a safe production probe: dbMs is the wall time of one
+     * auto-commit indexed query (no explicit transaction), and the pool counters
+     * show whether warm connections are actually available. No hostnames,
+     * credentials or data ever appear here.
+     */
     @RequestMapping(path = "/ping", method = {RequestMethod.GET, RequestMethod.HEAD})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public org.springframework.http.ResponseEntity<Map<String, Object>> ping() {
         // Touch the database with a tiny indexed lookup so the periodic keep-alive
         // also keeps a pooled Supabase connection warm; a brief DB hiccup must not
         // make the process-level keep-alive look down.
+        long t0 = System.nanoTime();
+        boolean dbOk = true;
         try {
             dao.count("select count(s) from AppSetting s where s.key=?1", SettingsService.CLOSE_DAY);
         } catch (RuntimeException ignored) {
+            dbOk = false;
+        }
+        double dbMs = Math.round((System.nanoTime() - t0) / 100_000.0) / 10.0;
+        Map<String, Object> body = Views.map("ok", true, "status", "UP", "time", Instant.now(clock),
+                "dbOk", dbOk, "dbMs", dbMs);
+        if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
+            var mx = h.getHikariPoolMXBean();
+            body.put("poolActive", mx.getActiveConnections());
+            body.put("poolIdle", mx.getIdleConnections());
+            body.put("poolTotal", mx.getTotalConnections());
+            body.put("poolWaiting", mx.getThreadsAwaitingConnection());
         }
         return org.springframework.http.ResponseEntity.ok()
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")
-                .body(Views.map("ok", true, "status", "UP", "time", Instant.now(clock)));
+                .header("Server-Timing", "db;dur=" + dbMs)
+                .body(body);
     }
 
     // ---------- notifications (own only) ----------
@@ -211,12 +238,19 @@ public class MiscController extends Base {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public Map<String, Object> bootstrap(@RequestParam(required = false) String month,
                                          @RequestParam(required = false) String revision,
-                                         @RequestParam(defaultValue = "false") boolean dashboardOnly) {
-        AuthPrincipal actor = me();
-        String m = monthOrCurrent(month);
-        if (revision != null && revision.equals(bootstrapRevision(actor, m, dao.version(), dashboardOnly)))
-            return Views.map("unchanged", true, "revision", revision);
-        return bootstrapFor(actor, m, dashboardOnly);
+                                         @RequestParam(defaultValue = "false") boolean dashboardOnly,
+                                         HttpServletResponse response) {
+        long t0 = System.nanoTime();
+        try {
+            AuthPrincipal actor = me();
+            String m = monthOrCurrent(month);
+            if (revision != null && revision.equals(bootstrapRevision(actor, m, dao.version(), dashboardOnly)))
+                return Views.map("unchanged", true, "revision", revision);
+            return bootstrapFor(actor, m, dashboardOnly);
+        } finally {
+            double ms = Math.round((System.nanoTime() - t0) / 100_000.0) / 10.0;
+            response.setHeader("Server-Timing", "bootstrap;dur=" + ms);
+        }
     }
 
     /*
