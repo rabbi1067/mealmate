@@ -63,8 +63,18 @@ public class AuditService {
 
     /** For auth events where the principal is the user being authenticated. */
     public void logAs(AppUser u, String action, String module, String target) {
+        logAs(u.id, u.name, u.role, action, module, target);
+    }
+
+    /** Same as {@link #logAs(AppUser, String, String, String)} for a metadata-only projection. */
+    public void logAs(LoginAccount u, String action, String module, String target) {
+        logAs(u.id, u.name, u.role, action, module, target);
+    }
+
+    private void logAs(Long actorId, String actorName, String actorRole,
+                       String action, String module, String target) {
         ActivityLog e = new ActivityLog();
-        e.actorId = u.id; e.actorName = trunc(u.name, 80); e.actorRole = trunc(u.role, 20);
+        e.actorId = actorId; e.actorName = trunc(actorName, 80); e.actorRole = trunc(actorRole, 20);
         e.action = trunc(action, 120); e.module = trunc(module, 30); e.target = trunc(target, 300);
         e.beforeText = "—"; e.afterText = "—";
         e.month = Views.currentMonth(clock);

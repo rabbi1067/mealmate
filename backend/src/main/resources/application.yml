@@ -23,12 +23,14 @@ spring:
     # postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres)
     # parsed by DataSourceConfig, or DB_HOST/DB_PORT/DB_NAME/DB_USERNAME/DB_PASSWORD below.
     # In production one of the two MUST be set or the app refuses to start.
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:require}&prepareThreshold=0&connectTimeout=10&ApplicationName=MealMate
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:postgres}?sslmode=${DB_SSLMODE:require}&prepareThreshold=0&connectTimeout=10&socketTimeout=20&tcpKeepAlive=true&ApplicationName=MealMate
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
-      minimum-idle: 2
+      # Keep the bootstrap worker connections warm; a new cross-region TLS
+      # connection costs hundreds of ms on the first login after an idle gap.
+      minimum-idle: ${DB_MIN_IDLE:8}
       connection-timeout: 20000
   jpa:
     open-in-view: false
@@ -86,6 +88,8 @@ management:
     health:
       show-details: never
   health:
+    db:
+      enabled: false # Render liveness must not restart the container on a remote DB hiccup
     mail:
       enabled: false # mail is optional; SMTP must not fail Render health checks
 mealmate:

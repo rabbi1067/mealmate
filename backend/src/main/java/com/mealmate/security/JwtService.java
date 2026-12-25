@@ -66,13 +66,21 @@ public class JwtService {
     public long refreshTtlSeconds() { return refreshTtlSeconds; }
 
     public String createAccessToken(AppUser u) {
+        return createAccessToken(u.id, u.email, u.role, u.name);
+    }
+
+    public String createAccessToken(AuthPrincipal p) {
+        return createAccessToken(p.id(), p.email(), p.role(), p.name());
+    }
+
+    private String createAccessToken(Long id, String email, String role, String name) {
         long now = Instant.now().getEpochSecond();
         Map<String, Object> header = Map.of("alg", "HS256", "typ", "JWT");
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("sub", String.valueOf(u.id));
-        payload.put("email", u.email);
-        payload.put("role", u.role);
-        payload.put("name", u.name);
+        payload.put("sub", String.valueOf(id));
+        payload.put("email", email);
+        payload.put("role", role);
+        payload.put("name", name);
         payload.put("type", "access");
         payload.put("iat", now);
         payload.put("exp", now + accessTtlSeconds);

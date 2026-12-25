@@ -71,7 +71,7 @@ async function _raw(path, opts, auth) {
     txt = await res.text();
   } catch (e) {
     const timedOut = e && e.name === 'AbortError';
-    throw new Error(
+    const error = new Error(
       timedOut
         ? typeof S !== 'undefined' && S.lang === 'bn'
           ? 'সার্ভার বেশি সময় নিচ্ছে। আবার চেষ্টা করুন।'
@@ -80,6 +80,10 @@ async function _raw(path, opts, auth) {
           ? 'সার্ভারে সংযোগ করা যাচ্ছে না'
           : 'Cannot reach the server',
     );
+    // A network failure never reached a response; safe for the login flow to
+    // retry once. A timeout may still be processing server-side, so never retry.
+    error.retryable = !timedOut;
+    throw error;
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -90,6 +94,7 @@ async function _raw(path, opts, auth) {
       ? 'সার্ভার এখন সাড়া দিচ্ছে না। একটু পর আবার চেষ্টা করুন।'
       : 'The server is unavailable. Please try again shortly.');
     error.status = res.status;
+    error.retryable = true;
     throw error;
   }
   if (res.status < 500 && isJson) {
@@ -120,6 +125,9 @@ async function _raw(path, opts, auth) {
       FORBIDDEN: bn ? 'এই কাজের অনুমতি আপনার নেই।' : 'You do not have permission for this.',
       UNAUTHORIZED: bn ? 'আবার সাইন ইন করুন।' : 'Sign in required.',
       NOT_FOUND: bn ? 'তথ্যটি পাওয়া যায়নি।' : 'Not found.',
+      SERVER_BUSY: bn
+        ? 'সার্ভার এখন ব্যস্ত। একটু পর আবার চেষ্টা করুন।'
+        : 'The server is busy right now. Please try again shortly.',
       MAIL_NOT_CONFIGURED: bn
         ? 'সার্ভারে ইমেইল এখনো কনফিগার করা হয়নি।'
         : 'Email is not configured on the server yet.',
@@ -147,6 +155,7 @@ async function _raw(path, opts, auth) {
     }
     err.status = res.status;
     err.code = errCode;
+    err.retryable = res.status === 503 && (errCode === 'SERVER_BUSY' || !errCode);
     throw err;
   }
   return data;

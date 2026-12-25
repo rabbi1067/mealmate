@@ -112,6 +112,19 @@ class LatencyRegressionTest extends TestSupport {
                     .andExpect(content().string(not(containsString(PIC))))
                     .andExpect(jsonPath("$.users[0].pic").doesNotExist());
 
+            // Login uses a metadata-only projection: still reports hasPhoto,
+            // never loads or returns the photo blob itself.
+            mvc.perform(post("/api/auth/login")
+                            .param("bootstrap", "1").param("month", "2026-11")
+                            .header("X-Forwarded-For", freshIp())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + MEMBER1 + "\",\"password\":\"" + PASSWORD + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.user.hasPhoto").value(true))
+                    .andExpect(jsonPath("$.user.pic").doesNotExist())
+                    .andExpect(jsonPath("$.bootstrap.currentUser.hasPhoto").value(true))
+                    .andExpect(content().string(not(containsString(PIC))));
+
             // Any active signed-in user can lazily fetch an active user's photo.
             mvc.perform(get("/api/users/" + m1Id + "/photo").header("Authorization", bearer(m2)))
                     .andExpect(status().isOk())

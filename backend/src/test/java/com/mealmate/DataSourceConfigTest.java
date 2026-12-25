@@ -21,6 +21,8 @@ class DataSourceConfigTest {
                 "jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?"), p.jdbcUrl());
         assertTrue(p.jdbcUrl().contains("sslmode=require"), p.jdbcUrl());
         assertTrue(p.jdbcUrl().contains("prepareThreshold=0"), p.jdbcUrl());
+        assertTrue(p.jdbcUrl().contains("socketTimeout=20"), p.jdbcUrl());
+        assertTrue(p.jdbcUrl().contains("tcpKeepAlive=true"), p.jdbcUrl());
         assertFalse(p.jdbcUrl().contains("s3cret"), "credentials must not be in the JDBC URL");
     }
 

@@ -76,6 +76,68 @@ test('gateway errors appear only in a login toast with no inline error', async (
   }
 });
 
+test('login retries one transient gateway failure, keeps the long timeout, and never retries a timeout', async () => {
+  mockToast();
+  const original = globalThis.setTimeout;
+  const delays = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    delays.push(ms);
+    return original(fn, ms, ...rest).unref();
+  };
+  let loginCalls = 0;
+  globalThis.fetch = async (url) => {
+    const request = new URL(url, 'https://example.test');
+    if (request.pathname === '/api/ping') return Response.json({ ok: true });
+    if (request.pathname === '/api/auth/login') {
+      loginCalls++;
+      if (loginCalls === 1) return Response.json(
+        { error: { code: 'SERVER_BUSY', message: 'The server is busy right now.' } },
+        { status: 503 },
+      );
+      return Response.json({
+        accessToken: 'test-access',
+        refreshToken: 'test-refresh',
+        user: signedInBootstrap().currentUser,
+        bootstrap: signedInBootstrap(),
+      });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+  try {
+    // Warm the backend first: login still gets the full 75s budget, not 20s.
+    const { warmBackend } = await import('../js/api/client.js');
+    await warmBackend();
+    await apiLogin('member@example.test', 'test-password');
+    assert.equal(loginCalls, 2, 'one retry after the transient 503');
+    assert.equal(hasSession(), true);
+    assert.equal(S.user, 27);
+    assert.ok(delays.includes(75000), 'login keeps the long timeout even when warm: ' + delays.join(','));
+    assert.ok(delays.includes(1200), 'retry waits briefly before the second attempt: ' + delays.join(','));
+
+    apiLogout();
+    // A timeout/abort must not be retried (the server may still be processing it).
+    loginCalls = 0;
+    globalThis.fetch = async (url) => {
+      const request = new URL(url, 'https://example.test');
+      if (request.pathname === '/api/auth/login') {
+        loginCalls++;
+        return new Promise((_, reject) => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    };
+    await apiLogin('member@example.test', 'test-password');
+    assert.equal(loginCalls, 1, 'timeouts are not retried');
+    assert.equal(hasSession(), false);
+  } finally {
+    apiLogout();
+    globalThis.setTimeout = original;
+  }
+});
+
 test('sign-in completes before dashboard data and a failed dashboard load keeps the session', async () => {
   mockToast();
   const requests = [];

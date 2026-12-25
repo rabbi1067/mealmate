@@ -54,6 +54,11 @@ public final class Views {
                 Boolean.TRUE.equals(u.mealSheetEnabled), Boolean.TRUE.equals(u.hasPhoto),
                 u.createdAt, u.updatedAt);
     }
+    public static Map<String, Object> user(LoginAccount u) {
+        return user(u.id, u.name, u.email, u.phone, u.address, u.role, u.status,
+                Boolean.TRUE.equals(u.mealSheetEnabled), Boolean.TRUE.equals(u.hasPhoto),
+                u.createdAt, u.updatedAt);
+    }
     private static Map<String, Object> user(Long id, String name, String email, String phone, String address,
                                             String role, String status, boolean mealSheetEnabled, boolean hasPhoto,
                                             java.time.Instant createdAt, java.time.Instant updatedAt) {

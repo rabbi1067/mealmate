@@ -386,11 +386,16 @@ Keep `DB_SSLMODE=require`. After redeploying, verify `/actuator/health` and
 
 **Backend is slow on first request (Render free tier cold start)**
 Free Render services spin down after ~15 minutes without traffic; the first
-request then waits for the container + JVM to wake (often 30–60 s; a ~13 s
-login right after idle is this, not the login code — warm login/bootstrap are
-sub-second). No code change removes this on the free plan; upgrading the
-Render plan removes spin-down. Mitigation (best-effort, no guarantee): point a
-free external cron/uptime pinger (e.g. cron-job.org, UptimeRobot) at
+request then waits for the container + JVM to wake (often 30–60 s). A long
+login right after idle is this cold start, not a bug in the login code; even
+warm logins take a few seconds on the free CPU because BCrypt hashing and
+cross-region Supabase round-trips are the floor, so the client waits up to
+75 s and retries one transient gateway error instead of aborting a login in
+flight. No code change removes the cold start on the free plan; upgrading the
+Render plan removes spin-down, and placing Render and Supabase in the same
+region removes the cross-region round-trip cost. Mitigation (best-effort, no
+guarantee): point a free external cron/uptime pinger (e.g. cron-job.org,
+UptimeRobot) at
 `GET https://<your-backend>.onrender.com/api/health` every ~10 minutes — that
 endpoint is deliberately cheap (no database query) and keeps the instance
 awake. Note the free plan's monthly instance hours: keeping one service awake

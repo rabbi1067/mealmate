@@ -17,6 +17,29 @@ const openReset = () => {
   if (resetOpener) resetOpener();
 };
 
+const LOGIN_TIMEOUT_MS = 75000;
+const LOGIN_RETRY_DELAY_MS = 1200;
+
+/**
+ * Sign-in runs password hashing (BCrypt) plus the inline bootstrap on a small
+ * Render instance, so a warm login can still take several seconds and longer
+ * under concurrent use. Never abort it at the old 20s warm threshold: an
+ * aborted login keeps running server-side while the user retries, piling up
+ * work and producing the "server busy" failure loop. Gateway/network blips
+ * (502/503/504 or a connection that never got a response) are retried once.
+ */
+async function loginWithRetry(path, body, session) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await apiFetch(path, { method: 'POST', body, timeoutMs: LOGIN_TIMEOUT_MS });
+    } catch (err) {
+      if (attempt > 0 || !err.retryable || session !== sessionVersion()) throw err;
+      await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_DELAY_MS));
+      if (session !== sessionVersion()) throw err;
+    }
+  }
+}
+
 export async function apiLogin(e, p) {
   const session = sessionVersion();
   let credentials;
@@ -24,11 +47,7 @@ export async function apiLogin(e, p) {
     // Ask for the current month's bootstrap inline so the first signed-in
     // paint needs one network round-trip instead of login + bootstrap.
     const q = new URLSearchParams({ bootstrap: '1', month: CUR });
-    credentials = await apiFetch('/api/auth/login?' + q, {
-      method: 'POST',
-      body: { email: e, password: p },
-      timeoutMs: isBackendWarm() ? 20000 : 75000,
-    });
+    credentials = await loginWithRetry('/api/auth/login?' + q, { email: e, password: p }, session);
     if (!credentials?.accessToken || !credentials.refreshToken) throw new Error(t('signInUnavailable'));
   } catch (err) {
     if (session !== sessionVersion()) return;

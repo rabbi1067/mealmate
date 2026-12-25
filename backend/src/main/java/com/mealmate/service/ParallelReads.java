@@ -23,9 +23,11 @@ import java.util.function.Supplier;
  *
  * <p>Bounded deliberately: the pool is shared, so the whole application never
  * uses more than a few extra connections at once regardless of concurrent
- * requests. One worker is kept per half of the Hikari pool (capped at four),
- * leaving headroom for normal request transactions and preventing pool
- * starvation on the 10-connection Render plan.
+ * requests. The default keeps {@code maxPool - 2} workers (capped at eight):
+ * on the 10-connection Render plan eight reads run in one wave (13 bootstrap
+ * collections finish in two waves instead of four) while two connections stay
+ * free for request transactions, auth and the keep-alive probe. That prevents
+ * pool starvation without paying extra cross-region round trips.
  */
 @Component
 public class ParallelReads {
@@ -37,7 +39,7 @@ public class ParallelReads {
         int maxPool = dataSource instanceof HikariDataSource h ? h.getMaximumPoolSize() : 10;
         int count = configured > 0
                 ? Math.min(configured, 8)
-                : Math.max(1, Math.min(4, maxPool / 2 - 1));
+                : Math.max(1, Math.min(8, maxPool - 2));
         this.tx = new TransactionTemplate(txManager);
         this.tx.setReadOnly(true);
         AtomicInteger seq = new AtomicInteger();

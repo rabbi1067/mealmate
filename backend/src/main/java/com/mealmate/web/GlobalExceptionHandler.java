@@ -3,7 +3,9 @@ package com.mealmate.web;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -62,6 +64,16 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String, Object>> integrity(DataIntegrityViolationException e) {
         log.warn("Data integrity violation: {}", e.getMostSpecificCause().getClass().getSimpleName());
         return ResponseEntity.badRequest().body(body("VALIDATION_ERROR", "Invalid or conflicting data.", null));
+    }
+
+    @ExceptionHandler({DataAccessResourceFailureException.class, QueryTimeoutException.class})
+    ResponseEntity<Map<String, Object>> busy(Exception e) {
+        // Pool exhaustion, a stalled Supabase socket or a query timeout is a
+        // transient overload condition, not a bug: return a retryable 503 with
+        // a stable code instead of hanging until the client gives up.
+        log.warn("Database temporarily unavailable: {}", e.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(body("SERVER_BUSY", "The server is busy right now. Please try again shortly.", null));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,

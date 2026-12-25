@@ -8,6 +8,7 @@ import com.mealmate.security.AuthPrincipal;
 import com.mealmate.security.JwtService;
 import com.mealmate.service.AdminNotificationService;
 import com.mealmate.service.AuditService;
+import com.mealmate.service.LoginAccount;
 import com.mealmate.service.MailService;
 import com.mealmate.service.Views;
 import jakarta.validation.Valid;
@@ -60,15 +61,31 @@ public class AuthController extends Base {
                 email == null ? "" : email.trim().toLowerCase());
     }
 
+    /** Credential lookup without loading the profile photo blob. */
+    private LoginAccount loginAccountByEmail(String email) {
+        return dao.one(LoginAccount.class, LoginAccount.SELECT + " where lower(u.email)=?1",
+                email == null ? "" : email.trim().toLowerCase());
+    }
+
+    private Map<String, Object> issueTokens(LoginAccount u) {
+        return issueTokens(u.id, u.email, u.role, u.name, Views.user(u));
+    }
+
     private Map<String, Object> issueTokens(AppUser u) {
+        return issueTokens(u.id, u.email, u.role, u.name, Views.user(u));
+    }
+
+    private Map<String, Object> issueTokens(Long id, String email, String role, String name,
+                                            Map<String, Object> userView) {
         String refresh = jwt.newOpaqueToken();
         RefreshToken rt = new RefreshToken();
-        rt.userId = u.id; rt.tokenHash = JwtService.sha256(refresh);
+        rt.userId = id; rt.tokenHash = JwtService.sha256(refresh);
         rt.expiresAt = Instant.now().plusSeconds(jwt.refreshTtlSeconds());
         rt.revoked = false;
         dao.saveInternal(rt); // token bookkeeping is not part of any bootstrap snapshot
-        return Views.map("accessToken", jwt.createAccessToken(u), "refreshToken", refresh,
-                "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", Views.user(u));
+        return Views.map("accessToken",
+                jwt.createAccessToken(new AuthPrincipal(id, email, role, name)), "refreshToken", refresh,
+                "tokenType", "Bearer", "expiresIn", jwt.accessTtlSeconds(), "user", userView);
     }
 
     /** Registration creates a PENDING member; a Super Admin must approve before sign-in. */
@@ -91,7 +108,7 @@ public class AuthController extends Base {
                 "message", "Registered. You can sign in after the Super Admin approves you.");
     }
 
-    private record LoginSession(AppUser user, Map<String, Object> tokens) {}
+    private record LoginSession(LoginAccount user, Map<String, Object> tokens) {}
 
     /**
      * Credentials + audit + refresh token commit in a short write transaction
@@ -107,7 +124,7 @@ public class AuthController extends Base {
                                      @RequestParam(required = false) String month,
                                      @RequestParam(defaultValue = "false") boolean dashboardOnly) {
         LoginSession session = txTemplate.execute(status -> {
-            AppUser u = byEmail(r.email());
+            LoginAccount u = loginAccountByEmail(r.email());
             if (u == null || Boolean.TRUE.equals(u.deleted) || !encoder.matches(r.password(), u.passwordHash))
                 throw new ApiException(401, "INVALID_CREDENTIALS", "Invalid email or password.");
             if ("pending".equals(u.status))
@@ -119,7 +136,7 @@ public class AuthController extends Base {
         });
         Map<String, Object> out = new java.util.LinkedHashMap<>(session.tokens());
         if ("1".equals(bootstrap) || "true".equalsIgnoreCase(bootstrap)) {
-            AppUser u = session.user();
+            LoginAccount u = session.user();
             try {
                 out.put("bootstrap", misc.bootstrapFor(
                         new AuthPrincipal(u.id, u.email, u.role, u.name), month, dashboardOnly));
@@ -138,7 +155,7 @@ public class AuthController extends Base {
                 "select t from RefreshToken t where t.tokenHash=?1", JwtService.sha256(r.refreshToken()));
         if (rt == null || Boolean.TRUE.equals(rt.revoked) || rt.expiresAt.isBefore(Instant.now()))
             throw ApiException.unauthorized("Refresh token is invalid or expired. Sign in again.");
-        AppUser u = dao.find(AppUser.class, rt.userId);
+        LoginAccount u = dao.one(LoginAccount.class, LoginAccount.SELECT + " where u.id=?1", rt.userId);
         if (u == null || Boolean.TRUE.equals(u.deleted) || !"active".equals(u.status))
             throw ApiException.unauthorized("Account is not active.");
         if (dao.updateInternal("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id) != 1)
@@ -153,7 +170,7 @@ public class AuthController extends Base {
                     "select t from RefreshToken t where t.tokenHash=?1", JwtService.sha256(r.refreshToken()));
             if (rt != null) {
                 dao.updateInternal("update RefreshToken t set t.revoked=true where t.id=?1 and t.revoked=false", rt.id);
-                AppUser u = dao.find(AppUser.class, rt.userId);
+                LoginAccount u = dao.one(LoginAccount.class, LoginAccount.SELECT + " where u.id=?1", rt.userId);
                 if (u != null) audit.logAs(u, "Logout", "security", u.email);
             }
         }

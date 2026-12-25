@@ -52,7 +52,8 @@ public class DataSourceConfig {
                                  @Value("${spring.datasource.url}") String url,
                                  @Value("${spring.datasource.username:}") String username,
                                  @Value("${spring.datasource.password:}") String password,
-                                 @Value("${spring.datasource.hikari.maximum-pool-size:5}") int poolSize) {
+                                 @Value("${spring.datasource.hikari.maximum-pool-size:5}") int poolSize,
+                                 @Value("${spring.datasource.hikari.minimum-idle:8}") int minIdle) {
         String databaseUrl = env.getProperty("DATABASE_URL");
         boolean localProfile = Arrays.stream(env.getActiveProfiles())
                 .anyMatch(p -> p.equals("dev") || p.equals("test"));
@@ -81,8 +82,15 @@ public class DataSourceConfig {
         }
         // Small pool: Supabase free tier + Render free tier. PgBouncer does the
         // real pooling server-side; a big client pool only wastes connections.
-        ds.setMaximumPoolSize(Math.max(1, poolSize));
-        ds.setMinimumIdle(Math.min(2, Math.max(1, poolSize)));
+        int maxPool = Math.max(1, poolSize);
+        ds.setMaximumPoolSize(maxPool);
+        // Keep the bootstrap worker pool's connections warm. Opening a new TLS
+        // connection to a cross-region Supabase pooler costs hundreds of ms, so
+        // shrinking to 2 idle connections after every quiet period made the next
+        // login pay connection setup on top of its queries. Eight warm
+        // connections match ParallelReads' default worker count; the remaining
+        // pool headroom is opened on demand for bursts.
+        ds.setMinimumIdle(Math.min(maxPool, Math.max(1, minIdle)));
         ds.setConnectionTimeout(20_000);
         ds.setValidationTimeout(5_000);
         ds.setIdleTimeout(300_000);
@@ -164,6 +172,10 @@ public class DataSourceConfig {
         // no server-side prepared statements. Harmless on direct connections.
         params.putIfAbsent("prepareThreshold", "0");
         params.putIfAbsent("connectTimeout", "10");
+        // Bound a stalled remote query/socket so one dead Supabase connection
+        // cannot pin a Hikari connection and Tomcat thread indefinitely.
+        params.putIfAbsent("socketTimeout", "20");
+        params.putIfAbsent("tcpKeepAlive", "true");
         params.putIfAbsent("ApplicationName", "MealMate");
         StringBuilder sb = new StringBuilder(base).append('?');
         params.forEach((k, v) -> sb.append(k).append('=').append(v).append('&'));
