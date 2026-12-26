@@ -87,7 +87,9 @@ public class MiscController extends Base {
                 "warmupMs", warmupEnabled ? com.mealmate.config.StartupWarmup.totalMs() : -1,
                 "startedAt", Instant.ofEpochMilli(startedAtMs),
                 "uptimeSec", (System.currentTimeMillis() - startedAtMs) / 1000,
-                "commit", shortCommit());
+                "commit", shortCommit(),
+                "egressRegion", warmupEnabled
+                        ? com.mealmate.config.DeploymentLocation.egressRegion() : "disabled");
         if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
             var mx = h.getHikariPoolMXBean();
             body.put("dbEndpoint", dbEndpointLabel(h.getJdbcUrl()));
