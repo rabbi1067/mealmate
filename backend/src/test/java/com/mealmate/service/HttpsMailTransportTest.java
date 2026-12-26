@@ -24,9 +24,13 @@ class HttpsMailTransportTest {
         server.expect(requestTo("https://api.resend.com/emails"))
                 .andRespond(withException(new java.io.IOException("connect timed out")));
 
+        assertEquals("none", transport.lastResult());
         assertTrue(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
+        assertEquals("sent", transport.lastResult());
         assertFalse(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
+        assertEquals("rejected-403", transport.lastResult());
         assertFalse(transport.send("member@example.test", "Statement", "text", "<p>text</p>"));
+        assertEquals("network-error", transport.lastResult());
         server.verify();
     }
 

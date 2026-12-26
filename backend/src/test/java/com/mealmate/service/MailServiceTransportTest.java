@@ -120,6 +120,38 @@ class MailServiceTransportTest {
         assertFalse(svc.configured());
         assertEquals("not configured", svc.transportName());
         assertFalse(svc.sendAccountApproved("Member", "member@test.local", ""));
+        assertEquals("none", svc.diagnostics().get("transport"));
+        assertEquals("not-configured", svc.diagnostics().get("issue"));
+        assertFalse((Boolean) svc.diagnostics().get("ready"));
+    }
+
+    @Test
+    void diagnosticsExposeTransportReadinessWithoutSecrets() {
+        JavaMailSender smtp = smtpSender();
+        HttpsMailTransport keyOnly = new HttpsMailTransport(RestClient.builder(), "test-key", "");
+        MailService partial = service(provider(smtp), "smtp.gmail.com", "owner@gmail.com", "pw", keyOnly);
+        assertEquals("smtp", partial.diagnostics().get("transport"));
+        assertEquals("ok", partial.diagnostics().get("issue"));
+        assertEquals(true, partial.diagnostics().get("resendKey"));
+        assertEquals(false, partial.diagnostics().get("resendFrom"));
+        assertEquals(true, partial.diagnostics().get("smtpUser"));
+        assertEquals(true, partial.diagnostics().get("smtpPass"));
+
+        HttpsMailTransport partialOnly = new HttpsMailTransport(RestClient.builder(), "test-key", "");
+        MailService noSmtp = service(provider(null), "smtp.gmail.com", "", "", partialOnly);
+        assertEquals("resend-partial", noSmtp.diagnostics().get("transport"));
+        assertEquals("resend-partial", noSmtp.diagnostics().get("issue"));
+        assertEquals(false, noSmtp.diagnostics().get("ready"));
+
+        HttpsMailTransport full = new HttpsMailTransport(RestClient.builder(), "test-key", "billing@example.test");
+        MailService resend = service(provider(smtp), "smtp.gmail.com", "owner@gmail.com", "pw", full);
+        assertEquals("resend", resend.diagnostics().get("transport"));
+        assertEquals("ok", resend.diagnostics().get("issue"));
+        assertEquals(true, resend.diagnostics().get("ready"));
+        assertFalse(resend.diagnostics().toString().contains("test-key"));
+        assertFalse(resend.diagnostics().toString().contains("billing@example.test"));
+        assertFalse(resend.diagnostics().toString().contains("owner@gmail.com"));
+        assertFalse(resend.diagnostics().toString().contains("pw"));
     }
 
     @Test

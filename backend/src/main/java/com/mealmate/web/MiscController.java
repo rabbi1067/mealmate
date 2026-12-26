@@ -37,6 +37,7 @@ public class MiscController extends Base {
     private final BazarDateService bazarDates;
     private final ParallelReads reads;
     private final DataSource dataSource;
+    private final MailService mail;
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
     private final String bootInstance = UUID.randomUUID().toString();
     private final long startedAtMs = System.currentTimeMillis();
@@ -48,10 +49,10 @@ public class MiscController extends Base {
 
     public MiscController(Dao dao, AuditService audit, SettingsService settings, CalcService calc,
                           MealController meals, BazarDateService bazarDates, ParallelReads reads,
-                          DataSource dataSource) {
+                          DataSource dataSource, MailService mail) {
         super(dao); this.audit = audit; this.settings = settings; this.calc = calc;
         this.meals = meals; this.bazarDates = bazarDates; this.reads = reads;
-        this.dataSource = dataSource;
+        this.dataSource = dataSource; this.mail = mail;
     }
 
     @GetMapping("/health")
@@ -90,6 +91,8 @@ public class MiscController extends Base {
                 "commit", shortCommit(),
                 "egressRegion", warmupEnabled
                         ? com.mealmate.config.DeploymentLocation.egressRegion() : "disabled");
+        Map<String, Object> mailStatus = mail == null ? null : mail.diagnostics();
+        body.put("mail", mailStatus == null ? Map.of("transport", "unknown", "issue", "unknown") : mailStatus);
         if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
             var mx = h.getHikariPoolMXBean();
             body.put("dbEndpoint", dbEndpointLabel(h.getJdbcUrl()));

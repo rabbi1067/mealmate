@@ -18,6 +18,7 @@ public class HttpsMailTransport {
     private final String apiKey;
     private final String from;
     private long nextRequest;
+    private volatile String lastResult = "none";
 
     @org.springframework.beans.factory.annotation.Autowired
     public HttpsMailTransport(
@@ -41,6 +42,9 @@ public class HttpsMailTransport {
 
     boolean enabled() { return !apiKey.isEmpty() || !from.isEmpty(); }
     boolean configured() { return !apiKey.isEmpty() && !from.isEmpty(); }
+    boolean apiKeyPresent() { return !apiKey.isEmpty(); }
+    boolean fromPresent() { return !from.isEmpty(); }
+    String lastResult() { return lastResult; }
 
     boolean send(String to, String subject, String text, String html) {
         throttle();
@@ -49,14 +53,19 @@ public class HttpsMailTransport {
                     .headers(headers -> headers.setBearerAuth(apiKey))
                     .body(Map.of("from", from, "to", List.of(to), "subject", subject, "text", text, "html", html))
                     .retrieve().body(Accepted.class);
-            return response != null && response.id() != null && !response.id().isBlank();
+            boolean accepted = response != null && response.id() != null && !response.id().isBlank();
+            lastResult = accepted ? "sent" : "empty-response";
+            return accepted;
         } catch (RestClientResponseException error) {
             // Keep provider bodies, addresses and credentials out of application logs.
+            int status = error.getStatusCode().value();
+            lastResult = "rejected-" + status;
             org.slf4j.LoggerFactory.getLogger(HttpsMailTransport.class)
-                    .warn("Email provider rejected request with HTTP {}", error.getStatusCode().value());
+                    .warn("Email provider rejected request with HTTP {}", status);
             return false;
         } catch (RuntimeException error) {
             // Timeouts, DNS and TLS failures must surface as a failed send, not crash the caller.
+            lastResult = "network-error";
             org.slf4j.LoggerFactory.getLogger(HttpsMailTransport.class)
                     .warn("Email provider request failed: {}", MailService.failureDiagnostic(error));
             return false;

@@ -53,6 +53,7 @@ public class MailService {
     private static final long PROBE_TTL_MS = 60_000L;
     private volatile long probeCheckedAt;
     private volatile boolean probeReachable;
+    private volatile String lastResult = "none";
 
     /** TCP reachability check for the SMTP endpoint; replaceable in tests. */
     @FunctionalInterface
@@ -178,6 +179,48 @@ public class MailService {
         if (httpsConfigured()) return "Resend HTTPS";
         if (smtpConfigured()) return port > 0 ? "SMTP " + host + ":" + port : "SMTP " + host;
         return "not configured";
+    }
+
+    /**
+     * Non-secret, coarse mail configuration/health snapshot for /api/ping.
+     * Reveals only which transport is selected, which required pieces are
+     * present, a small issue code and the provider outcome category (never
+     * hostnames, addresses, keys or message bodies). SMTP reachability keeps
+     * its normal 60s probe cache, so ping stays cheap.
+     */
+    public java.util.Map<String, Object> diagnostics() {
+        String transport;
+        boolean ready;
+        String issue;
+        if (httpsConfigured()) {
+            transport = "resend";
+            ready = true;
+            issue = "ok";
+        } else if (smtpConfigured()) {
+            transport = "smtp";
+            boolean reachable = smtpReachable();
+            ready = reachable;
+            issue = reachable ? "ok" : onRender() ? "smtp-unreachable-on-render" : "smtp-unreachable";
+        } else if (https != null && https.enabled()) {
+            transport = "resend-partial";
+            ready = false;
+            issue = "resend-partial";
+        } else {
+            transport = "none";
+            ready = false;
+            issue = "not-configured";
+        }
+        String result = httpsConfigured() || (https != null && https.enabled())
+                ? https.lastResult() : lastResult;
+        return java.util.Map.of(
+                "transport", transport,
+                "ready", ready,
+                "issue", issue,
+                "resendKey", https != null && https.apiKeyPresent(),
+                "resendFrom", https != null && https.fromPresent(),
+                "smtpUser", !from.isBlank(),
+                "smtpPass", password != null && !password.isBlank(),
+                "lastResult", result == null ? "none" : result);
     }
 
     /**
@@ -466,10 +509,15 @@ public class MailService {
 
     private boolean send(String to, String subject, String text, String html) {
         if (httpsConfigured()) return https.send(to, subject, text, html);
-        if (!smtpConfigured()) { log.info("Mail not configured; email skipped"); return false; }
+        if (!smtpConfigured()) {
+            lastResult = "not-configured";
+            log.info("Mail not configured; email skipped");
+            return false;
+        }
         if (!smtpReachable()) {
             // Blocked outbound SMTP (e.g. Render free): fail immediately with a
             // clear reason instead of tying up an async worker for the 10s timeout.
+            lastResult = "smtp-unreachable";
             log.error("Email not sent; {}", deliveryBlocker());
             return false;
         }
@@ -483,8 +531,10 @@ public class MailService {
             h.setReplyTo(from);
             h.setTo(to); h.setSubject(subject); h.setText(text, html); // multipart: text + HTML alternative
             sender.getObject().send(msg);
+            lastResult = "sent";
             return true;
         } catch (Exception e) {
+            lastResult = "smtp-error";
             log.error("Email transport failed via SMTP {}: {}", host, failureDiagnostic(e));
             return false;
         }
