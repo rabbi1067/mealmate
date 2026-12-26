@@ -53,25 +53,35 @@ public class DeploymentLocation {
     }
 
     private void probe() {
+        // Wait for the startup warmup to finish so this best-effort probe does
+        // not compete with it for the single CPU share Render's free plan gives
+        // the container (and does not time out while classes are still loading).
+        for (int i = 0; i < 45 && !"done".equals(StartupWarmup.status()); i++) {
+            try { Thread.sleep(1000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+        }
         String label = "unknown";
+        String reason = "";
         try {
             HttpClient client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(3))
+                    .connectTimeout(Duration.ofSeconds(8))
                     .followRedirects(HttpClient.Redirect.NORMAL)
                     .build();
-            label = probeIpInfo(client);
-            if ("unknown".equals(label)) label = probeCloudflare(client);
+            for (int attempt = 0; attempt < 2 && "unknown".equals(label); attempt++) {
+                label = probeIpInfo(client);
+                if ("unknown".equals(label)) label = probeCloudflare(client);
+            }
         } catch (RuntimeException e) {
-            log.debug("Deployment location probe skipped: {}", e.getClass().getSimpleName());
+            reason = e.getClass().getSimpleName();
         }
         egress = label;
-        if (!"unknown".equals(label)) log.info("Instance egress region (best-effort): {}", label);
+        if ("unknown".equals(label)) log.info("Instance egress region probe unavailable{}", reason.isEmpty() ? "" : " (" + reason + ")");
+        else log.info("Instance egress region (best-effort): {}", label);
     }
 
     private static String probeIpInfo(HttpClient client) {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create("https://ipinfo.io/json"))
-                    .timeout(Duration.ofSeconds(4))
+                    .timeout(Duration.ofSeconds(12))
                     .header("Accept", "application/json")
                     .header("User-Agent", "mealmate-region-check")
                     .GET().build();
@@ -92,7 +102,7 @@ public class DeploymentLocation {
     private static String probeCloudflare(HttpClient client) {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create("https://www.cloudflare.com/cdn-cgi/trace"))
-                    .timeout(Duration.ofSeconds(4))
+                    .timeout(Duration.ofSeconds(12))
                     .header("User-Agent", "mealmate-region-check")
                     .GET().build();
             HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
