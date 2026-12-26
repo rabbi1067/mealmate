@@ -219,6 +219,9 @@ class LatencyRegressionTest extends TestSupport {
                 .andExpect(jsonPath("$.dbMs").isNumber())
                 .andExpect(jsonPath("$.warmup").isString())
                 .andExpect(jsonPath("$.warmupMs").isNumber())
+                .andExpect(jsonPath("$.startedAt").isString())
+                .andExpect(jsonPath("$.uptimeSec").isNumber())
+                .andExpect(jsonPath("$.commit").isString())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .header().string("Server-Timing", containsString("db;dur=")));
     }

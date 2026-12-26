@@ -15,8 +15,11 @@ import javax.sql.DataSource;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -36,7 +39,10 @@ public class MiscController extends Base {
     private final DataSource dataSource;
     private final Map<String, Map<String, Object>> bootCache = new ConcurrentHashMap<>();
     private final String bootInstance = UUID.randomUUID().toString();
+    private final long startedAtMs = System.currentTimeMillis();
     private volatile long bootCacheVer = -1;
+    private static final Pattern SUPABASE_POOLER =
+            Pattern.compile("^aws-\\d+-([a-z0-9-]+)\\.pooler\\.supabase\\.com$");
     @org.springframework.beans.factory.annotation.Value("${mealmate.warmup.enabled:true}")
     private boolean warmupEnabled;
 
@@ -78,9 +84,13 @@ public class MiscController extends Base {
         Map<String, Object> body = Views.map("ok", true, "status", "UP", "time", Instant.now(clock),
                 "dbOk", dbOk, "dbMs", dbMs,
                 "warmup", warmupEnabled ? com.mealmate.config.StartupWarmup.status() : "disabled",
-                "warmupMs", warmupEnabled ? com.mealmate.config.StartupWarmup.totalMs() : -1);
+                "warmupMs", warmupEnabled ? com.mealmate.config.StartupWarmup.totalMs() : -1,
+                "startedAt", Instant.ofEpochMilli(startedAtMs),
+                "uptimeSec", (System.currentTimeMillis() - startedAtMs) / 1000,
+                "commit", shortCommit());
         if (dataSource instanceof HikariDataSource h && h.getHikariPoolMXBean() != null) {
             var mx = h.getHikariPoolMXBean();
+            body.put("dbEndpoint", dbEndpointLabel(h.getJdbcUrl()));
             body.put("poolActive", mx.getActiveConnections());
             body.put("poolIdle", mx.getIdleConnections());
             body.put("poolTotal", mx.getTotalConnections());
@@ -90,6 +100,35 @@ public class MiscController extends Base {
                 .header("Cache-Control", "no-store, no-cache, must-revalidate")
                 .header("Server-Timing", "db;dur=" + dbMs)
                 .body(body);
+    }
+
+    /**
+     * Coarse, non-sensitive placement of the database endpoint: the Supabase
+     * pooler's region and port when the JDBC host follows the shared-pooler
+     * form, otherwise only a generic kind. Never returns hostnames or
+     * credentials; lets us confirm app-region vs database-region alignment.
+     */
+    static String dbEndpointLabel(String jdbcUrl) {
+        if (jdbcUrl == null || jdbcUrl.isBlank()) return "unknown";
+        try {
+            String rest = jdbcUrl.startsWith("jdbc:") ? jdbcUrl.substring(5) : jdbcUrl;
+            java.net.URI uri = java.net.URI.create(rest);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            Matcher m = SUPABASE_POOLER.matcher(host);
+            String region = m.matches() ? m.group(1)
+                    : host.startsWith("db.") && host.endsWith(".supabase.co") ? "direct-supabase"
+                    : host.endsWith(".supabase.co") || host.endsWith(".supabase.com") ? "supabase"
+                    : "other";
+            return region + ":" + uri.getPort();
+        } catch (RuntimeException e) {
+            return "unknown";
+        }
+    }
+
+    private static String shortCommit() {
+        String c = System.getenv("RENDER_GIT_COMMIT");
+        if (c == null || c.isBlank()) return "dev";
+        return c.length() > 7 ? c.substring(0, 7) : c;
     }
 
     // ---------- notifications (own only) ----------
